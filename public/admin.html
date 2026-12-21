@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teacher console · AI Mock Interview</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="shell wide">
+  <div class="topbar">
+    <div class="brand"><span class="mark">M</span> Teacher console</div>
+    <div class="row">
+      <a class="small muted" href="/" target="_blank" rel="noopener">Student view</a>
+      <button class="btn sm ghost hide" id="logoutBtn" type="button">Sign out</button>
+    </div>
+  </div>
+
+  <div id="login" class="card" style="max-width:400px;margin:48px auto">
+    <h2>Sign in</h2>
+    <p class="small muted">Admin password is set in <span class="mono">.env</span>.</p>
+    <form id="loginForm">
+      <div class="field">
+        <label for="pw">Password</label>
+        <input id="pw" type="password" required autocomplete="current-password">
+      </div>
+      <button class="btn primary block" type="submit">Enter console</button>
+      <p class="tiny" id="loginErr" style="color:#ff9d9d;min-height:18px;margin:12px 0 0"></p>
+    </form>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="records">Records &amp; human scoring</button>
+      <button class="tab" data-tab="questions">Question bank</button>
+      <button class="tab" data-tab="templates">Interview templates</button>
+      <button class="tab" data-tab="rubric">Rubric</button>
+    </div>
+
+    <!-- records -->
+    <section id="panel-records">
+      <div class="stat-grid" id="stats"></div>
+      <div class="card">
+        <div class="spread" style="margin-bottom:16px">
+          <h2 style="margin:0">Sessions</h2>
+          <div class="row">
+            <a class="btn sm" href="/api/admin/export.csv">Export CSV</a>
+            <button class="btn sm ghost" id="refreshBtn" type="button">Refresh</button>
+          </div>
+        </div>
+        <div style="overflow:auto">
+          <table id="sessTable">
+            <thead>
+              <tr>
+                <th>Student</th><th>ID</th><th>Template</th><th>Answers</th>
+                <th>AI</th><th>Human</th><th>Status</th><th>Started</th><th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- questions -->
+    <section id="panel-questions" class="hide">
+      <div class="card">
+        <div class="spread" style="margin-bottom:16px">
+          <h2 style="margin:0">Question bank</h2>
+          <span class="tiny muted" id="qCount"></span>
+        </div>
+        <div style="overflow:auto;max-height:52vh">
+          <table id="qTable">
+            <thead><tr><th style="width:120px">Type</th><th>Question</th><th style="width:150px">Dimension</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Add a question</h3>
+        <form id="qForm">
+          <div class="row" style="align-items:flex-start;flex-wrap:wrap">
+            <div class="field" style="width:170px">
+              <label>Type</label>
+              <select id="qType">
+                <option value="motivation">motivation</option>
+                <option value="behavioral">behavioral</option>
+                <option value="critical">critical</option>
+                <option value="reflective">reflective</option>
+              </select>
+            </div>
+            <div class="field" style="width:180px">
+              <label>Dimension</label>
+              <input id="qDim" placeholder="e.g. Resilience">
+            </div>
+            <div class="grow field">
+              <label>Question text</label>
+              <input id="qText" required placeholder="Tell us about a time…">
+            </div>
+          </div>
+          <div class="field">
+            <label>What a strong answer usually contains</label>
+            <textarea id="qPoints" placeholder="3 crisp bullets: what the assessor should hear"></textarea>
+          </div>
+          <button class="btn primary" type="submit">Add question</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Bulk import (CSV)</h3>
+        <p class="small muted">Columns: <span class="mono">type,text,dimension,good_points</span>. Chinese headers 题型,题目,考察维度,好答案要点 also work. Skip the header row.</p>
+        <div class="field">
+          <textarea id="csvBox" style="min-height:130px;font-family:ui-monospace,monospace;font-size:12.5px" placeholder="behavioral,&quot;Describe a time you resolved a conflict&quot;,&quot;Teamwork&quot;,&quot;position, action, outcome&quot;"></textarea>
+        </div>
+        <button class="btn" id="importBtn" type="button">Import rows</button>
+        <span class="tiny muted" id="importNote" style="margin-left:10px"></span>
+      </div>
+    </section>
+
+    <!-- templates -->
+    <section id="panel-templates" class="hide">
+      <div class="card">
+        <h2>Existing templates</h2>
+        <div style="overflow:auto"><table id="tplTable">
+          <thead><tr><th>Name</th><th>Invite code</th><th>Prep</th><th>Answer</th><th>Questions</th><th>Pool</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <h3>New template</h3>
+        <form id="tplForm">
+          <div class="row" style="flex-wrap:wrap;align-items:flex-start">
+            <div class="grow field"><label>Name</label><input id="tName" required placeholder="e.g. NUS MSc · Week 3 drill"></div>
+            <div class="field" style="width:150px"><label>Invite code</label><input id="tCode" placeholder="auto"></div>
+          </div>
+          <div class="row" style="flex-wrap:wrap">
+            <div class="field" style="width:130px"><label>Prep (s)</label><input id="tPrep" type="number" value="30" min="5" max="300"></div>
+            <div class="field" style="width:130px"><label>Answer (s)</label><input id="tAnswer" type="number" value="90" min="30" max="300"></div>
+            <div class="field" style="width:150px"><label>Questions</label><input id="tCount" type="number" value="3" min="1" max="10"></div>
+            <div class="field" style="width:190px"><label>Strict mode</label>
+              <select id="tStrict"><option value="1">On (void on tab switch)</option><option value="0">Off</option></select>
+            </div>
+          </div>
+          <div class="field">
+            <label>Question pool (pick several — the system samples randomly)</label>
+            <div id="tPool" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:#0c1017"></div>
+          </div>
+          <button class="btn primary" type="submit">Create template</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- rubric -->
+    <section id="panel-rubric" class="hide">
+      <div class="card">
+        <div class="spread">
+          <h2 style="margin:0">Rubric</h2>
+          <span class="tiny muted">Weights must total 1.00</span>
+        </div>
+        <p class="small muted" style="margin-top:8px">These anchors are injected verbatim into the scoring prompt. Write them as observable behaviour, not adjectives.</p>
+        <div id="rubricEditor"></div>
+        <div class="row" style="margin-top:16px">
+          <button class="btn primary" id="saveRubric" type="button">Save rubric</button>
+          <span class="tiny muted" id="rubricNote"></span>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="overlay hide" id="detailOverlay">
+  <div class="card" style="width:min(1100px,96vw);max-height:92vh;overflow:auto">
+    <div class="spread" style="position:sticky;top:-24px;background:var(--panel);padding:8px 0 12px;z-index:2">
+      <div>
+        <h2 id="dTitle" style="margin:0">Session</h2>
+        <p class="tiny muted" id="dSub" style="margin:4px 0 0"></p>
+      </div>
+      <div class="row">
+        <button class="btn sm ghost" id="rescoreBtn" type="button">Re-run AI</button>
+        <button class="btn sm" id="closeDetail" type="button">Close</button>
+      </div>
+    </div>
+    <div id="dBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/admin.js"></script>
+</body>
+</html>

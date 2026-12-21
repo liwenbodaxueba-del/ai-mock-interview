@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Interview in progress</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="room">
+  <div class="room-top">
+    <div class="brand"><span class="mark">M</span> <span id="tplName">Mock interview</span></div>
+    <div class="dots" id="dots"></div>
+    <div class="chip" id="phaseChip">Preparing</div>
+  </div>
+
+  <div class="room-main">
+    <div class="qwrap">
+      <div class="eyebrow" id="qmeta">Question 1 of 3</div>
+      <h1 id="qtext">Getting ready…</h1>
+      <div class="ring" id="ring"><span id="ringnum">30</span></div>
+      <p class="hint" id="hint">You have 30 seconds to prepare. Recording starts automatically when the timer ends.</p>
+      <div class="row" id="actions" style="margin-top:18px"></div>
+    </div>
+
+    <aside>
+      <div class="preview">
+        <video id="preview" autoplay muted playsinline></video>
+        <div class="rec" id="recBadge"><i></i>REC</div>
+        <div class="preview-meta" id="previewMeta">Camera preview</div>
+      </div>
+      <p class="tiny muted" style="margin-top:12px">
+        Look at the lens, not at your own image. Keep your face and shoulders in frame.
+      </p>
+    </aside>
+  </div>
+
+  <div class="room-foot">
+    <p class="hint" id="footHint">Do not refresh, close this tab, or switch apps while recording.</p>
+    <div class="tiny muted mono" id="sessId"></div>
+  </div>
+</div>
+
+<div class="overlay" id="checkOverlay">
+  <div class="card check-card">
+    <div class="spread" style="margin-bottom:6px">
+      <h2 style="margin:0">Device check</h2>
+      <span class="badge" id="checkState">Waiting for permission</span>
+    </div>
+    <p class="small muted">Make sure you are alone, the room is quiet, and the light is in front of you.</p>
+
+    <div class="preview" style="margin:16px 0">
+      <video id="checkVideo" autoplay muted playsinline></video>
+      <div class="preview-meta" id="checkMeta">Camera preview</div>
+    </div>
+
+    <div class="row" style="gap:10px;margin-bottom:8px">
+      <span class="tiny muted" style="width:78px">Mic level</span>
+      <div class="meter grow"><i id="micBar"></i></div>
+    </div>
+
+    <div class="row" style="margin:18px 0 6px">
+      <button class="btn sm" id="testBtn" type="button">Test take (10s)</button>
+      <button class="btn sm ghost" id="retestBtn" type="button" disabled>Play it back</button>
+      <span class="tiny muted" id="testNote"></span>
+    </div>
+
+    <div style="border-top:1px solid var(--line);margin:18px 0;padding-top:16px">
+      <div class="tiny muted" style="line-height:1.7">
+        <b style="color:#e9edf6">Rules for this session</b><br>
+        <span id="ruleLine">3 questions · 30s preparation · 90s answer · one take each · no pause</span>
+      </div>
+    </div>
+
+    <button class="btn primary block" id="beginBtn" disabled>Begin interview</button>
+    <p class="tiny muted" id="checkErr" style="color:#ff9d9d;min-height:16px;margin:12px 0 0"></p>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/interview.js"></script>
+</body>
+</html>

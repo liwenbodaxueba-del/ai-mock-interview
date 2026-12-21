@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your interview report</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand"><span class="mark">M</span> Interview report</div>
+    <a class="small muted" href="/">New session</a>
+  </div>
+
+  <div id="loading" class="card center" style="padding:56px 24px">
+    <div class="chip" style="margin-bottom:18px"><span class="pulse"></span>Scoring</div>
+    <h2>Reading your answers</h2>
+    <p class="muted small" id="loadNote">Transcribing each recording and applying the rubric. This usually takes under a minute.</p>
+  </div>
+
+  <div id="report" class="hide">
+    <div class="card">
+      <div class="score-hero">
+        <div class="gauge" id="gauge">
+          <div class="val"><b id="scoreVal">0</b><span id="scoreLabel">AI score</span></div>
+        </div>
+        <div class="radar-box">
+          <h2 id="whoTitle" style="margin-bottom:4px">Candidate</h2>
+          <p class="small muted" id="whoSub" style="margin-bottom:18px">Template</p>
+          <div id="dims"></div>
+          <p class="tiny muted" id="modelNote" style="margin-top:14px"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="spread" style="margin:32px 0 14px">
+      <h2 style="margin:0">Question by question</h2>
+      <span class="tiny muted" id="flagSummary"></span>
+    </div>
+
+    <div id="items"></div>
+
+    <div class="card flat" style="margin-top:8px">
+      <h3>How to read this</h3>
+      <p class="small muted" style="margin:0">
+        Each dimension is scored 1–5 against the rubric your teacher set. The percentage is the weighted sum across
+        all four dimensions. A three-sentence skeleton is offered for rebuilding your answer — it is an outline, not
+        a script to memorise. Your teacher's manual score, if any, appears next to the AI score.
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/result.js"></script>
+</body>
+</html>

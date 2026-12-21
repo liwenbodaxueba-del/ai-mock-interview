@@ -1,0 +1,22 @@
+{
+  "name": "ai-mock-interview",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kira-style asynchronous video interview trainer: timed prompts, one-take recording, rubric-based AI scoring, and human re-scoring.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "node --no-warnings --watch server.js"
+  },
+  "keywords": [
+    "interview",
+    "kira",
+    "rubric",
+    "asr",
+    "llm"
+  ],
+  "license": "MIT"
+}

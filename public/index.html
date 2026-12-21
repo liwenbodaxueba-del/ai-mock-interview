@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Mock Interview · Practice room</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236c8cff'/%3E%3Cpath d='M10 21V11l6 5 6-5v10' stroke='%23081020' stroke-width='2.2' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand"><span class="mark">M</span> Mock Interview</div>
+    <a class="small muted" href="/admin">Teacher console</a>
+  </div>
+
+  <div class="hero-grid">
+    <div>
+      <h1>Rehearse the real thing.</h1>
+      <p class="muted" style="font-size:16px;max-width:46ch">
+        A timed, one-take video interview. Random prompts, a hard 30-second preparation window,
+        and one attempt per question — exactly like the asynchronous interviews used in graduate admissions.
+        Your recording is scored against your teacher's rubric the moment you finish.
+      </p>
+
+      <div class="steps">
+        <div class="step"><span class="num">1</span><span class="txt"><b>Check your camera and mic.</b> A 15-second test take you can replay as many times as you like.</span></div>
+        <div class="step"><span class="num">2</span><span class="txt"><b>Answer 3 random questions.</b> 30s to prepare, 90s to speak. Recording starts automatically.</span></div>
+        <div class="step"><span class="num">3</span><span class="txt"><b>One take only.</b> Leaving the page or switching apps voids that question.</span></div>
+        <div class="step"><span class="num">4</span><span class="txt"><b>Get scored immediately.</b> Four rubric dimensions, per-question evidence, and a three-sentence skeleton.</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Enter the practice room</h2>
+      <p class="small muted" style="margin-bottom:20px">Use the invite code your teacher gave you.</p>
+      <form id="form" autocomplete="off">
+        <div class="field">
+          <label for="code">Invite code</label>
+          <input id="code" name="code" placeholder="e.g. NUS2027" required style="text-transform:uppercase;letter-spacing:.08em">
+        </div>
+        <div class="field">
+          <label for="name">Full name</label>
+          <input id="name" name="name" placeholder="As shown on your application" required>
+        </div>
+        <div class="field">
+          <label for="studentNo">Student / candidate ID</label>
+          <input id="studentNo" name="studentNo" placeholder="Used by your teacher to match records" required>
+        </div>
+        <button class="btn primary block" id="submitBtn" type="submit">Continue</button>
+        <p class="tiny muted" id="err" style="color:#ff9d9d;margin:14px 0 0;min-height:18px"></p>
+      </form>
+      <div class="tiny muted" style="border-top:1px solid var(--line);margin-top:18px;padding-top:14px">
+        Your video is stored on this server and visible only to you and your teacher.
+        Nothing is uploaded to a third party beyond the transcription and scoring service your school configures.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/entry.js"></script>
+</body>
+</html>
