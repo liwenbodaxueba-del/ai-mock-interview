@@ -350,7 +350,7 @@ async function loadTemplates() {
   const tb = $('tplTable').querySelector('tbody');
   tb.innerHTML = TEMPLATES.map(
     (t) => `<tr>
-      <td>${esc(t.name)}</td>
+      <td>${esc(t.name)}${Number(t.lock_pool) ? ' <span class="badge warn">fixed script</span>' : ''}</td>
       <td><span class="badge ${t.kind === 'job' ? 'warn' : ''}">${esc(KIND_LABEL[t.kind] || t.kind || 'school')}</span></td>
       <td class="mono">${esc(t.code)}</td>
       <td class="num">${t.prep_seconds}s</td>

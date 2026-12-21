@@ -125,6 +125,10 @@ ensureColumn('questions', 'kind', "TEXT DEFAULT 'school'");
 ensureColumn('rubric', 'kind', "TEXT DEFAULT 'school'");
 ensureColumn('templates', 'kind', "TEXT DEFAULT 'school'");
 
+/* lock_pool = 1 marks a template whose questions are a fixed script in a fixed order
+   (no sampling, no bank repair) — used by cohort-specific interview sets. */
+ensureColumn('templates', 'lock_pool', 'INTEGER DEFAULT 0');
+
 function uid(n = 12) {
   return crypto.randomBytes(Math.ceil(n * 0.75)).toString('base64url').slice(0, n);
 }

@@ -45,13 +45,13 @@ Open:
 | http://localhost:3000 | Student entry |
 | http://localhost:3000/admin | Teacher console (password from `.env`) |
 
-First run creates `data/app.db`, seeds both rubrics, 26 questions across four types, and two
+First run creates `data/app.db`, seeds both rubrics, 30 questions across four types, and two
 templates:
 
-| Invite code | Kind | Sample size |
-|---|---|---|
-| **`NUS2027`** | school | 3 of 15 |
-| **`CAREER2026`** | job | 3 of 11 |
+| Invite code | Kind | Questions | Answer limit |
+|---|---|---|---|
+| **`NUS2027`** | school | **all 4, fixed order** — HCMA cohort script | **100s** |
+| **`CAREER2026`** | job | 3 sampled from 11 | 90s |
 
 The invite code is **optional**. Left blank, the student drops into the default room (the oldest
 template). A mistyped code returns a message telling them exactly that instead of a dead end —
@@ -60,6 +60,25 @@ nobody gets stuck at the door.
 The device check is equally forgiving: the 10-second test take is optional, and if no camera is
 available the interview still runs as a **voice-only** recording. Only a missing microphone plus
 missing camera stops you, and that state offers a Retry button rather than a wall.
+
+### Fixed scripts vs. sampled banks
+
+A template works one of two ways, and the difference matters for grading fairness:
+
+- **Sampled bank** (`CAREER2026`) — the template holds every active question of its kind and
+  `question_count` decides how many are drawn at random for each student. Good for practice.
+- **Fixed script** (`NUS2027`, `lock_pool = 1`) — the template holds exactly the questions in the
+  script, in order, and serves all of them. Every student gets the identical set, which is the only
+  way scores are comparable across a cohort.
+
+The HCMA script is four questions at **100 seconds** each: a resume walk-through, why HCMA and
+which courses, intended career path, then how AI such as ChatGPT changes HR and which functions it
+may replace. The four live in the school bank, so they are editable in the console and scored like
+any other question; the template itself is repaired from `src/seed.js` on boot, so a fresh clone
+reproduces the same set. Editing the set means editing `NUS_SCRIPT_QUESTIONS` in `src/seed.js`.
+
+Script templates are never sent through the bank repair, so the rest of the school bank cannot leak
+into a fixed set.
 
 Without ASR/LLM keys the app still runs end to end in **demo mode**: scores are heuristic and
 labelled as such everywhere. That exists so you can rehearse the flow before wiring a provider.
@@ -193,8 +212,9 @@ Schema lives in `src/db.js`. Tables: `questions`, `rubric`, `templates`, `templa
 an idempotent `ALTER TABLE` on boot, so an existing database upgrades in place without losing a
 single session. Existing rows default to `school`.
 
-Each answer's `mime` is stored and replayed as the response `Content-Type`, which is what lets a
-voice-only answer (`audio/webm`) play back in the same player as a video one.
+An idempotent `ALTER TABLE` on boot also adds `templates.lock_pool` (`1` = fixed script, skipped by
+the bank repair) and `answers.mime`. That mime is replayed as the response `Content-Type`, which is
+what lets a voice-only answer (`audio/webm`) play in the same player as a video one.
 
 ---
 

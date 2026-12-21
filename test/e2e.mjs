@@ -45,6 +45,15 @@ async function main() {
   const { sessionId } = session;
   check('questions returned', Array.isArray(session.questions) && session.questions.length > 0);
 
+  // NUS2027 is a locked script: the same four questions in the same order, 100s each.
+  if (CODE === 'NUS2027') {
+    const qs = session.questions;
+    check('fixed script serves exactly 4 questions', qs.length === 4, `got ${qs.length}`);
+    check('fixed script answer limit is 100s', session.template && session.template.answerSeconds === 100, JSON.stringify(session.template));
+    check('fixed script opens on the resume question', /Walk me through one specific internship/i.test(qs[0].text));
+    check('fixed script closes on the AI-in-HR question', /ChatGPT/i.test(qs[3].text));
+  }
+
   for (let i = 0; i < session.questions.length; i++) {
     const payload = Buffer.alloc(48 * 1024, 7); // fake media bytes
     const res = await fetch(`${BASE}/api/sessions/${sessionId}/answers/${i}`, {

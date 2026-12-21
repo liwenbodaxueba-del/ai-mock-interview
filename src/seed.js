@@ -103,6 +103,40 @@ const JOB_QUESTIONS = [
   ['behavioral', '\u8bb2\u4e00\u6b21\u8d44\u6e90\u4e0d\u591f\uff08\u4eba\u624b/\u9884\u7b97/\u65f6\u95f4\uff09\u4f60\u4ecd\u7136\u628a\u76ee\u6807\u5b8c\u6210\u7684\u7ecf\u5386\u3002', '\u6267\u884c\u529b', '\u8d44\u6e90\u7f3a\u53e3\u6709\u591a\u5927\uff1b\u4f60\u505a\u4e86\u54ea\u51e0\u4e2a\u53d6\u820d\uff1b\u6700\u7ec8\u6570\u636e\uff1b\u4ee3\u4ef7\u662f\u4ec0\u4e48\u3002']
 ];
 
+/* ---------------------------------------------------------------------------
+ * Fixed script for invite code NUS2027 (HCMA cohort): four set questions, in this
+ * order, 100 seconds each. They live in the school bank so they stay editable and
+ * scored like any other question, but only this template pulls them — and it pulls
+ * all four in order, so every student in the cohort answers the same set.
+ * ------------------------------------------------------------------------- */
+
+const NUS_SCRIPT_QUESTIONS = [
+  [
+    'behavioral',
+    'Walk me through one specific internship or project listed on your resume. What did you do, and what did you learn from it?',
+    'Experience depth',
+    'Names one concrete internship or project; states own role and actions rather than "we"; one specific difficulty faced; a transferable lesson this programme would build on.'
+  ],
+  [
+    'motivation',
+    'Why did you choose the NUS HCMA programme? Which courses or features of the programme interest you most?',
+    'Programme fit',
+    'Names real HCMA modules or features (people analytics, human capital, capstone); links them to a specific gap or goal; explains NUS against an alternative.'
+  ],
+  [
+    'motivation',
+    'What is your intended career path?',
+    'Career clarity',
+    'A concrete first role after graduation; the capability it requires; a direction three to five years out; consistent with what HCMA actually teaches.'
+  ],
+  [
+    'critical',
+    'How do you think AI technologies such as ChatGPT will affect the HR field? Which functions do you think it may replace?',
+    'Critical thinking',
+    'Names specific HR functions at risk (screening, scheduling, drafting, reporting); says what stays human and why; gives a mechanism, not "AI changes everything".'
+  ]
+];
+
 function seedRubric(kind, list) {
   if (get('SELECT COUNT(*) AS c FROM rubric WHERE kind = ?', kind).c) return;
   list.forEach((r, i) => {
@@ -114,16 +148,18 @@ function seedRubric(kind, list) {
 }
 
 function seedQuestions(kind, list) {
-  if (get('SELECT COUNT(*) AS c FROM questions WHERE kind = ?', kind).c) return;
-  list.forEach(([type, text, dimension, points]) => {
+  // Idempotent per question text, not per bank: a cohort script added after the first
+  // boot still lands without wiping the questions a teacher has since edited.
+  for (const [type, text, dimension, points] of list) {
+    if (get('SELECT id FROM questions WHERE text = ?', text)) continue;
     run(
       'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at, kind) VALUES (?,?,?,?,?,?,1,?,?)',
       uid(8), type, text, dimension, points, 90, now(), kind
     );
-  });
+  }
 }
 
-function seedTemplate({ code, name, kind, questionCount = 3, prepSeconds = 30, answerSeconds = 90 }) {
+function seedTemplate({ code, name, kind, questionCount = 3, prepSeconds = 30, answerSeconds = 90, script = null }) {
   let tpl = get('SELECT * FROM templates WHERE UPPER(code) = ?', code);
   if (!tpl) {
     const tplId = uid(8);
@@ -134,8 +170,31 @@ function seedTemplate({ code, name, kind, questionCount = 3, prepSeconds = 30, a
     tpl = get('SELECT * FROM templates WHERE id = ?', tplId);
   }
 
-  // The template pool should hold every active question of its kind; question_count
-  // only decides how many of them get sampled per session. Repairing here keeps
+  // A script template is a fixed set in a fixed order: no sampling, no repair.
+  if (script) {
+    const ids = script
+      .map((text) => get('SELECT id FROM questions WHERE text = ? AND active = 1', text))
+      .filter(Boolean)
+      .map((r) => r.id);
+    if (ids.length !== script.length) return; // a question went missing — leave the template alone
+    run(
+      `UPDATE templates
+         SET lock_pool = 1, answer_seconds = ?, question_count = ?,
+             name = CASE WHEN name = ? THEN ? ELSE name END
+       WHERE id = ?`,
+      answerSeconds, ids.length, 'NUS Master \u00b7 Standard mock', name, tpl.id
+    );
+    run('DELETE FROM template_questions WHERE template_id = ?', tpl.id);
+    ids.forEach((qid, i) => {
+      run('INSERT INTO template_questions (template_id, question_id, position) VALUES (?,?,?)', tpl.id, qid, i);
+    });
+    return;
+  }
+
+  if (tpl.lock_pool) return;
+
+  // Otherwise the template pool should hold every active question of its kind;
+  // question_count only decides how many get sampled per session. Repairing here keeps
   // older databases (seeded before a bank grew) in step without a manual migration.
   const have = new Set(
     all('SELECT question_id FROM template_questions WHERE template_id = ?', tpl.id).map((r) => r.question_id)
@@ -152,10 +211,17 @@ function seed() {
   seedRubric('school', SCHOOL_RUBRIC);
   seedRubric('job', JOB_RUBRIC);
 
-  seedQuestions('school', SCHOOL_QUESTIONS);
+  seedQuestions('school', [...SCHOOL_QUESTIONS, ...NUS_SCRIPT_QUESTIONS]);
   seedQuestions('job', JOB_QUESTIONS);
 
-  seedTemplate({ code: 'NUS2027', name: 'NUS Master \u00b7 Standard mock', kind: 'school' });
+  seedTemplate({
+    code: 'NUS2027',
+    name: 'NUS HCMA \u00b7 Fixed 4-question mock',
+    kind: 'school',
+    questionCount: NUS_SCRIPT_QUESTIONS.length,
+    answerSeconds: 100,
+    script: NUS_SCRIPT_QUESTIONS.map((q) => q[1])
+  });
   seedTemplate({ code: 'CAREER2026', name: '\u804c\u573a\u9762\u8bd5 \u00b7 \u6807\u51c6\u6a21\u62df', kind: 'job' });
 }
 
