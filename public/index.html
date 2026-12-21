@@ -18,8 +18,9 @@
     <div>
       <h1>Rehearse the real thing.</h1>
       <p class="muted" style="font-size:16px;max-width:46ch">
-        A timed, one-take video interview. Random prompts, a hard 30-second preparation window,
-        and one attempt per question — exactly like the asynchronous interviews used in graduate admissions.
+        A timed, one-take video interview. Choose what you are applying for — a school programme or a
+        job target — then answer the set prompts with a hard preparation window and one attempt each,
+        exactly like the asynchronous interviews used in admissions and hiring.
         Your recording is scored against your teacher's rubric the moment you finish.
       </p>
 
@@ -33,13 +34,44 @@
 
     <div class="card">
       <h2>Enter the practice room</h2>
-      <p class="small muted" style="margin-bottom:20px">Use the invite code your teacher gave you.</p>
+      <p class="small muted" style="margin-bottom:20px">Pick what you are preparing for. No code needed.</p>
       <form id="form" autocomplete="off">
         <div class="field">
-          <label for="code">Invite code <span class="tiny muted">(optional)</span></label>
-          <input id="code" name="code" placeholder="e.g. NUS2027 / CAREER2026" style="text-transform:uppercase;letter-spacing:.08em">
-          <p class="tiny muted" style="margin:8px 0 0">No code? Leave it empty and you get the default room. A wrong code only changes nothing — you are never blocked.</p>
+          <label>我在准备 / Preparing for</label>
+          <div class="seg" id="trackSwitch">
+            <button type="button" data-track="school" class="on">学校申请 · School</button>
+            <button type="button" data-track="job">求职 · Job</button>
+          </div>
         </div>
+
+        <div id="schoolGroup">
+          <div class="field">
+            <label for="schoolSel">学校 · School</label>
+            <select id="schoolSel"></select>
+          </div>
+          <div class="field">
+            <label for="degreeSel">学位 · Degree</label>
+            <select id="degreeSel"></select>
+          </div>
+          <div class="field">
+            <label for="progSel">专业 · Programme</label>
+            <select id="progSel"></select>
+            <p class="tiny muted" style="margin:8px 0 0">Not listed? Keep 通用 and you get the general school interview.</p>
+          </div>
+        </div>
+
+        <div id="jobGroup" hidden>
+          <div class="field">
+            <label for="industrySel">行业 · Industry</label>
+            <select id="industrySel"></select>
+          </div>
+          <div class="field">
+            <label for="companySel">公司 · Company</label>
+            <select id="companySel"></select>
+            <p class="tiny muted" style="margin:8px 0 0">Not listed? Keep 通用 and you get the general job interview.</p>
+          </div>
+        </div>
+
         <div class="field">
           <label for="name">Full name</label>
           <input id="name" name="name" placeholder="As shown on your application" required>

@@ -151,6 +151,19 @@ function rubricFor(kind) {
   return all("SELECT * FROM rubric WHERE kind = 'school' ORDER BY position");
 }
 
+/* What the candidate applied for, as one readable line. */
+function targetLabel(session) {
+  if (session.programme_id) {
+    const p = get('SELECT school, degree, name FROM programmes WHERE id = ?', session.programme_id);
+    if (p) return [p.school, p.degree, p.name].filter(Boolean).join(' \u00b7 ');
+  }
+  if (session.company_id) {
+    const c = get('SELECT industry, name FROM companies WHERE id = ?', session.company_id);
+    if (c) return [c.industry, c.name].filter(Boolean).join(' \u00b7 ');
+  }
+  return (session.track === 'job' ? '\u901a\u7528 \u00b7 \u6c42\u804c' : '\u901a\u7528 \u00b7 \u5347\u5b66');
+}
+
 /* --------------------------------------------------------------- grading */
 
 const scoringJobs = new Set();
@@ -452,6 +465,25 @@ async function handleApi(req, res, url) {
     });
   }
 
+  /* ---------------- student: what can I apply for ---------------- */
+  if (p === '/api/catalog' && method === 'GET') {
+    const schools = [];
+    for (const r of all('SELECT id, school, degree, name FROM programmes WHERE active = 1 ORDER BY school, degree, name')) {
+      let s = schools.find((x) => x.school === r.school);
+      if (!s) schools.push((s = { school: r.school, degrees: [] }));
+      let d = s.degrees.find((x) => x.degree === r.degree);
+      if (!d) s.degrees.push((d = { degree: r.degree, programmes: [] }));
+      d.programmes.push({ id: r.id, name: r.name });
+    }
+    const industries = [];
+    for (const c of all('SELECT id, industry, name FROM companies WHERE active = 1 ORDER BY industry, name')) {
+      let i = industries.find((x) => x.industry === c.industry);
+      if (!i) industries.push((i = { industry: c.industry, companies: [] }));
+      i.companies.push({ id: c.id, name: c.name });
+    }
+    return json(res, 200, { schools, industries });
+  }
+
   /* ---------------- student: start ---------------- */
   if (p === '/api/sessions' && method === 'POST') {
     const body = await readJson(req);
@@ -460,17 +492,36 @@ async function handleApi(req, res, url) {
     const studentNo = String(body.studentNo || '').trim();
     if (!name || !studentNo) return fail(res, 400, 'name and studentNo are required');
 
-    // The invite code only selects a template. Blank = default room, so a missing
-    // or mistyped code never becomes a dead end for the candidate.
-    const template = rawCode
-      ? get('SELECT * FROM templates WHERE UPPER(code) = ?', rawCode)
-      : get('SELECT * FROM templates ORDER BY created_at LIMIT 1');
+    // The candidate picks what they are applying for. A catalogued programme or company
+    // owns a template; anything else (or 通用) lands in that kind's general room, so the
+    // door never blocks and never guesses wrong.
+    const programmeId = String(body.programmeId || '').trim();
+    const companyId = String(body.companyId || '').trim();
+    const programme = programmeId ? get('SELECT * FROM programmes WHERE id = ? AND active = 1', programmeId) : null;
+    const company = companyId ? get('SELECT * FROM companies WHERE id = ? AND active = 1', companyId) : null;
+    const track = company ? 'job' : programme ? 'school' : body.track === 'job' ? 'job' : 'school';
+
+    let template = null;
+    for (const owner of [programme, company]) {
+      if (owner && owner.template_id) {
+        template = get('SELECT * FROM templates WHERE id = ?', owner.template_id);
+        if (template) break;
+      }
+    }
+    // Legacy invite codes still resolve, so old links and the test suite keep working.
+    if (!template && rawCode) template = get('SELECT * FROM templates WHERE UPPER(code) = ?', rawCode);
+    if (!template) {
+      const generalCode = track === 'job' ? 'CAREER2026' : 'SCHOOL';
+      template =
+        get('SELECT * FROM templates WHERE UPPER(code) = ?', generalCode) ||
+        get('SELECT * FROM templates WHERE kind = ? ORDER BY created_at LIMIT 1', track);
+    }
     if (!template) {
       return fail(
         res,
         404,
         rawCode
-          ? `Invite code "${rawCode}" does not exist. Check it with your teacher, or leave the code empty for the default room.`
+          ? `Invite code "${rawCode}" does not exist, and no general room is configured yet.`
           : 'No interview template has been configured yet.'
       );
     }
@@ -480,8 +531,10 @@ async function handleApi(req, res, url) {
 
     const sessionId = uid(16);
     run(
-      'INSERT INTO sessions (id, template_id, student_name, student_no, status, started_at) VALUES (?,?,?,?,?,?)',
-      sessionId, template.id, name, studentNo, 'in_progress', now()
+      `INSERT INTO sessions (id, template_id, student_name, student_no, status, started_at, track, programme_id, company_id)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      sessionId, template.id, name, studentNo, 'in_progress', now(), track,
+      programme ? programme.id : null, company ? company.id : null
     );
     qIds.forEach((qid, i) => {
       run('INSERT INTO session_questions (session_id, question_id, position) VALUES (?,?,?)', sessionId, qid, i);
@@ -489,6 +542,13 @@ async function handleApi(req, res, url) {
 
     return json(res, 201, {
       sessionId,
+      target: programme
+        ? [programme.school, programme.degree, programme.name].filter(Boolean).join(' \u00b7 ')
+        : company
+          ? [company.industry, company.name].filter(Boolean).join(' \u00b7 ')
+          : track === 'job'
+            ? '\u901a\u7528 \u00b7 \u6c42\u804c'
+            : '\u901a\u7528 \u00b7 \u5347\u5b66',
       template: {
         id: template.id,
         name: template.name,
@@ -694,6 +754,72 @@ async function handleApi(req, res, url) {
     return json(res, 200, { ok: true, added });
   }
 
+  /* ---------------- admin: catalogue (what candidates can pick) ---------------- */
+  if (p === '/api/admin/catalog' && method === 'GET') {
+    if (!requireAdmin(req, res)) return;
+    return json(res, 200, {
+      programmes: all(
+        `SELECT p.*, t.name AS template_name, t.kind AS template_kind
+           FROM programmes p LEFT JOIN templates t ON t.id = p.template_id
+          ORDER BY p.school, p.degree, p.name`
+      ),
+      companies: all(
+        `SELECT c.*, t.name AS template_name, t.kind AS template_kind
+           FROM companies c LEFT JOIN templates t ON t.id = c.template_id
+          ORDER BY c.industry, c.name`
+      ),
+      templates: all('SELECT id, name, code, kind, lock_pool FROM templates ORDER BY kind, name')
+    });
+  }
+  if (p === '/api/admin/catalog/programmes' && method === 'POST') {
+    if (!requireAdmin(req, res)) return;
+    const b = await readJson(req);
+    const school = String(b.school || '').trim();
+    const degree = String(b.degree || '').trim();
+    const name = String(b.name || '').trim();
+    if (!school || !degree || !name) return fail(res, 400, 'school, degree and name are required');
+    if (get('SELECT id FROM programmes WHERE school = ? AND degree = ? AND name = ?', school, degree, name)) {
+      return fail(res, 409, 'That programme is already in the list');
+    }
+    const id = uid(8);
+    run(
+      'INSERT INTO programmes (id, school, degree, name, template_id, active, created_at) VALUES (?,?,?,?,?,1,?)',
+      id, school, degree, name, String(b.template_id || '').trim() || null, now()
+    );
+    return json(res, 201, { ok: true, id });
+  }
+  if (p === '/api/admin/catalog/companies' && method === 'POST') {
+    if (!requireAdmin(req, res)) return;
+    const b = await readJson(req);
+    const industry = String(b.industry || '').trim();
+    const name = String(b.name || '').trim();
+    if (!industry || !name) return fail(res, 400, 'industry and name are required');
+    if (get('SELECT id FROM companies WHERE industry = ? AND name = ?', industry, name)) {
+      return fail(res, 409, 'That company is already in the list');
+    }
+    const id = uid(8);
+    run(
+      'INSERT INTO companies (id, industry, name, template_id, active, created_at) VALUES (?,?,?,?,1,?)',
+      id, industry, name, String(b.template_id || '').trim() || null, now()
+    );
+    return json(res, 201, { ok: true, id });
+  }
+  m = p.match(/^\/api\/admin\/catalog\/(programmes|companies)\/([\w-]+)$/);
+  if (m && method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const table = m[1] === 'programmes' ? 'programmes' : 'companies';
+    run(`UPDATE ${table} SET active = 0 WHERE id = ?`, m[2]);
+    return json(res, 200, { ok: true });
+  }
+  m = p.match(/^\/api\/admin\/catalog\/(programmes|companies)\/([\w-]+)$/);
+  if (m && method === 'PUT') {
+    if (!requireAdmin(req, res)) return;
+    const table = m[1] === 'programmes' ? 'programmes' : 'companies';
+    const b = await readJson(req);
+    run(`UPDATE ${table} SET template_id = ? WHERE id = ?`, String(b.template_id || '').trim() || null, m[2]);
+    return json(res, 200, { ok: true });
+  }
+
   /* ---------------- admin: templates ---------------- */
   if (p === '/api/admin/templates' && method === 'GET') {
     if (!requireAdmin(req, res)) return;
@@ -741,6 +867,8 @@ async function handleApi(req, res, url) {
         studentNo: s.student_no,
         status: s.status,
         startedAt: s.started_at,
+        track: s.track || 'school',
+        target: targetLabel(s),
         templateName: rep ? rep.session.templateName : '',
         kind: rep ? rep.session.kind : 'school',
         aiPercent: rep ? rep.totals.aiPercent : null,
@@ -797,7 +925,7 @@ async function handleApi(req, res, url) {
     }
     const rows = all('SELECT * FROM sessions ORDER BY started_at DESC');
     const header = [
-      'student_no', 'student_name', 'template', 'template_kind', 'status', 'started_at',
+      'student_no', 'student_name', 'target', 'track', 'template', 'template_kind', 'status', 'started_at',
       'position', 'question', 'duration_s', 'interrupted',
       'ai_total', 'ai_percent', 'human_percent',
       ...dims.flatMap((d) => [`ai_${d}`, `human_${d}`]),
@@ -809,7 +937,8 @@ async function handleApi(req, res, url) {
       if (!rep) continue;
       for (const a of rep.answers) {
         const cells = [
-          s.student_no, s.student_name, rep.session.templateName, rep.session.kind, s.status, s.started_at,
+          s.student_no, s.student_name, targetLabel(s), s.track || 'school',
+          rep.session.templateName, rep.session.kind, s.status, s.started_at,
           a.position, a.question, a.duration, a.interrupted ? 1 : 0,
           a.summary ? a.summary.total : '', a.summary ? a.summary.percent : '', humanPercent(a, rep.rubric),
           ...dims.flatMap((d) => {

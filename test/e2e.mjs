@@ -212,6 +212,38 @@ async function main() {
   const noCodeBody = await noCode.json();
   check('blank invite code falls back to default room', noCode.status === 201 && Boolean(noCodeBody.sessionId), JSON.stringify(noCodeBody).slice(0, 160));
 
+  /* ------- the door is a picker now, not a magic code ------- */
+  const catalog = await (await fetch(`${BASE}/api/catalog`)).json();
+  check('catalogue exposes schools and industries', Array.isArray(catalog.schools) && Array.isArray(catalog.industries), JSON.stringify(catalog).slice(0, 160));
+
+  const programme = (catalog.schools[0]?.degrees[0]?.programmes || [])[0];
+  check('first programme is catalogued (NUS HCMA)', Boolean(programme && programme.name.includes('Human Capital')), JSON.stringify(programme));
+
+  if (programme) {
+    const pick = await fetch(`${BASE}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ track: 'school', programmeId: programme.id, name: 'E2E Picker', studentNo: 'E2E-004' })
+    });
+    const pickBody = await pick.json();
+    check('picking a programme serves its script', pick.status === 201 && pickBody.questions.length === 4 && pickBody.template.answerSeconds === 100, JSON.stringify(pickBody.template));
+    check('session records what was applied for', String(pickBody.target || '').includes('Human Capital'), String(pickBody.target));
+  }
+
+  const generalSchool = await (await fetch(`${BASE}/api/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ track: 'school', name: 'E2E General', studentNo: 'E2E-005' })
+  })).json();
+  const generalJob = await (await fetch(`${BASE}/api/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ track: 'job', name: 'E2E General', studentNo: 'E2E-006' })
+  })).json();
+  check('general school room samples the plain bank', generalSchool.questions.length === 3 && generalSchool.template.answerSeconds === 90, JSON.stringify(generalSchool.template));
+  check('general job room stays on the job bank', generalJob.template.kind === 'job' && generalJob.questions.length === 3, JSON.stringify(generalJob.template));
+  check('a programme question never leaks into a general room', !generalSchool.questions.some((q) => /ChatGPT/.test(q.text)), JSON.stringify(generalSchool.questions.map((q) => q.text)));
+
   console.log(`\n${failures === 0 ? 'PASS' : 'FAIL'} — ${failures} failure(s)\n`);
   process.exit(failures === 0 ? 0 : 1);
 }

@@ -129,6 +129,41 @@ ensureColumn('templates', 'kind', "TEXT DEFAULT 'school'");
    (no sampling, no bank repair) — used by cohort-specific interview sets. */
 ensureColumn('templates', 'lock_pool', 'INTEGER DEFAULT 0');
 
+/* Catalogue: what the candidate is interviewing for, chosen at the door instead of
+   typing a magic code. A programme (school + degree + name) or a company (industry +
+   name) may own a template; without one it falls back to that kind's general room. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS programmes (
+  id TEXT PRIMARY KEY,
+  school TEXT NOT NULL,
+  degree TEXT NOT NULL,
+  name TEXT NOT NULL,
+  template_id TEXT,
+  active INTEGER DEFAULT 1,
+  created_at TEXT,
+  UNIQUE (school, degree, name)
+);
+CREATE TABLE IF NOT EXISTS companies (
+  id TEXT PRIMARY KEY,
+  industry TEXT NOT NULL,
+  name TEXT NOT NULL,
+  template_id TEXT,
+  active INTEGER DEFAULT 1,
+  created_at TEXT,
+  UNIQUE (industry, name)
+);
+`);
+
+/* A question pinned to a programme/company belongs to that target only and stays out
+   of the general bank, so a general room can never serve an HCMA-specific prompt. */
+ensureColumn('questions', 'programme_id', 'TEXT');
+ensureColumn('questions', 'company_id', 'TEXT');
+
+/* Sessions remember what was applied for, so records can be grouped by target. */
+ensureColumn('sessions', 'track', "TEXT DEFAULT 'school'");
+ensureColumn('sessions', 'programme_id', 'TEXT');
+ensureColumn('sessions', 'company_id', 'TEXT');
+
 function uid(n = 12) {
   return crypto.randomBytes(Math.ceil(n * 0.75)).toString('base64url').slice(0, n);
 }

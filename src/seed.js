@@ -147,16 +147,32 @@ function seedRubric(kind, list) {
   });
 }
 
-function seedQuestions(kind, list) {
+function seedQuestions(kind, list, pin = {}) {
   // Idempotent per question text, not per bank: a cohort script added after the first
   // boot still lands without wiping the questions a teacher has since edited.
   for (const [type, text, dimension, points] of list) {
     if (get('SELECT id FROM questions WHERE text = ?', text)) continue;
     run(
-      'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at, kind) VALUES (?,?,?,?,?,?,1,?,?)',
-      uid(8), type, text, dimension, points, 90, now(), kind
+      'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at, kind, programme_id, company_id) VALUES (?,?,?,?,?,?,1,?,?,?,?)',
+      uid(8), type, text, dimension, points, 90, now(), kind,
+      pin.programmeId || null, pin.companyId || null
     );
   }
+}
+
+/* A programme is what a candidate applies to: school + degree + name. It may own the
+   template that serves it; without one the general room of that kind is used. */
+function seedProgramme({ school, degree, name }) {
+  let row = get('SELECT * FROM programmes WHERE school = ? AND degree = ? AND name = ?', school, degree, name);
+  if (!row) {
+    const id = uid(8);
+    run(
+      'INSERT INTO programmes (id, school, degree, name, template_id, active, created_at) VALUES (?,?,?,?,?,1,?)',
+      id, school, degree, name, null, now()
+    );
+    row = get('SELECT * FROM programmes WHERE id = ?', id);
+  }
+  return row;
 }
 
 function seedTemplate({ code, name, kind, questionCount = 3, prepSeconds = 30, answerSeconds = 90, script = null }) {
@@ -176,45 +192,62 @@ function seedTemplate({ code, name, kind, questionCount = 3, prepSeconds = 30, a
       .map((text) => get('SELECT id FROM questions WHERE text = ? AND active = 1', text))
       .filter(Boolean)
       .map((r) => r.id);
-    if (ids.length !== script.length) return; // a question went missing — leave the template alone
+    if (ids.length !== script.length) return tpl.id; // a question went missing — leave the template alone
     run(
       `UPDATE templates
          SET lock_pool = 1, answer_seconds = ?, question_count = ?,
-             name = CASE WHEN name = ? THEN ? ELSE name END
+             name = CASE WHEN name IN (?, ?) THEN ? ELSE name END
        WHERE id = ?`,
-      answerSeconds, ids.length, 'NUS Master \u00b7 Standard mock', name, tpl.id
+      answerSeconds, ids.length, 'NUS Master \u00b7 Standard mock', 'NUS HCMA \u00b7 Fixed 4-question mock', name, tpl.id
     );
     run('DELETE FROM template_questions WHERE template_id = ?', tpl.id);
     ids.forEach((qid, i) => {
       run('INSERT INTO template_questions (template_id, question_id, position) VALUES (?,?,?)', tpl.id, qid, i);
     });
-    return;
+    return tpl.id;
   }
 
-  if (tpl.lock_pool) return;
+  if (tpl.lock_pool) return tpl.id;
 
-  // Otherwise the template pool should hold every active question of its kind;
-  // question_count only decides how many get sampled per session. Repairing here keeps
-  // older databases (seeded before a bank grew) in step without a manual migration.
+  // Otherwise the template pool should hold every general question of its kind;
+  // question_count only decides how many get sampled per session. Questions pinned to a
+  // specific programme/company stay out, so a general room never serves a targeted prompt.
   const have = new Set(
     all('SELECT question_id FROM template_questions WHERE template_id = ?', tpl.id).map((r) => r.question_id)
   );
   let pos = have.size;
-  for (const q of all('SELECT id FROM questions WHERE kind = ? AND active = 1 ORDER BY created_at', kind)) {
+  for (const q of all(
+    `SELECT id FROM questions
+      WHERE kind = ? AND active = 1 AND programme_id IS NULL AND company_id IS NULL
+      ORDER BY created_at`,
+    kind
+  )) {
     if (have.has(q.id)) continue;
     run('INSERT INTO template_questions (template_id, question_id, position) VALUES (?,?,?)', tpl.id, q.id, pos++);
     have.add(q.id);
   }
+  return tpl.id;
 }
 
 function seed() {
   seedRubric('school', SCHOOL_RUBRIC);
   seedRubric('job', JOB_RUBRIC);
 
-  seedQuestions('school', [...SCHOOL_QUESTIONS, ...NUS_SCRIPT_QUESTIONS]);
+  seedQuestions('school', SCHOOL_QUESTIONS);
   seedQuestions('job', JOB_QUESTIONS);
 
-  seedTemplate({
+  // The first catalogued programme: NUS HCMA. Its four questions are pinned to it.
+  const hcma = seedProgramme({
+    school: '\u65b0\u52a0\u5761\u56fd\u7acb\u5927\u5b66',
+    degree: '\u7855\u58eb\u7814\u7a76\u751f',
+    name: '\u4eba\u529b\u8d44\u672c\u7ba1\u7406\u4e0e\u5206\u6790\u7406\u5b66\uff08Master of Science in Human Capital Management and Analytics\uff09'
+  });
+  seedQuestions('school', NUS_SCRIPT_QUESTIONS, { programmeId: hcma.id });
+  for (const [, text] of NUS_SCRIPT_QUESTIONS) {
+    run('UPDATE questions SET programme_id = ? WHERE text = ?', hcma.id, text);
+  }
+
+  const hcmaTpl = seedTemplate({
     code: 'NUS2027',
     name: 'NUS HCMA \u00b7 Fixed 4-question mock',
     kind: 'school',
@@ -222,7 +255,16 @@ function seed() {
     answerSeconds: 100,
     script: NUS_SCRIPT_QUESTIONS.map((q) => q[1])
   });
-  seedTemplate({ code: 'CAREER2026', name: '\u804c\u573a\u9762\u8bd5 \u00b7 \u6807\u51c6\u6a21\u62df', kind: 'job' });
+  if (hcmaTpl && !hcma.template_id) run('UPDATE programmes SET template_id = ? WHERE id = ?', hcmaTpl, hcma.id);
+
+  // General rooms: reached by picking 通用 at the door, or by leaving everything blank.
+  seedTemplate({ code: 'SCHOOL', name: '\u901a\u7528 \u00b7 \u5347\u5b66\u9762\u8bd5 / General school', kind: 'school' });
+  seedTemplate({ code: 'CAREER2026', name: '\u901a\u7528 \u00b7 \u6c42\u804c\u9762\u8bd5 / General job', kind: 'job' });
+  run(
+    "UPDATE templates SET name = ? WHERE UPPER(code) = 'CAREER2026' AND name = ?",
+    '\u901a\u7528 \u00b7 \u6c42\u804c\u9762\u8bd5 / General job',
+    '\u804c\u573a\u9762\u8bd5 \u00b7 \u6807\u51c6\u6a21\u62df'
+  );
 }
 
 module.exports = { seed, SCHOOL_RUBRIC, JOB_RUBRIC };

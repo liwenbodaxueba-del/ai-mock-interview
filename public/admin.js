@@ -77,8 +77,9 @@ document.querySelectorAll('.tab').forEach((t) => {
   t.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
     t.classList.add('active');
-    ['records', 'questions', 'templates', 'rubric'].forEach((k) => {
-      $('panel-' + k).classList.toggle('hide', k !== t.dataset.tab);
+    // Drive the panels off the tabs themselves, so adding a tab needs no second edit here.
+    document.querySelectorAll('#app section').forEach((panel) => {
+      panel.classList.toggle('hide', panel.id !== 'panel-' + t.dataset.tab);
     });
   });
 });
@@ -107,6 +108,7 @@ async function loadSessions() {
     (s) => `<tr>
       <td>${esc(s.studentName)}</td>
       <td class="mono tiny">${esc(s.studentNo)}</td>
+      <td class="small">${esc(s.target || '')}</td>
       <td class="small muted">${esc(s.templateName)}</td>
       <td><span class="badge ${s.kind === 'job' ? 'warn' : ''}">${esc(s.kind || 'school')}</span></td>
       <td class="num">${s.answered}</td>
@@ -475,6 +477,134 @@ $('saveRubric').addEventListener('click', async () => {
   toast('Rubric saved');
 });
 
+/* ------------------------------------------------------------- catalogue */
+
+let CATALOG = { programmes: [], companies: [], templates: [] };
+
+function tplOptions(kind, selected) {
+  const head = `<option value="">${kind === 'job' ? '— 通用求职面试 —' : '— 通用升学面试 —'}</option>`;
+  return (
+    head +
+    CATALOG.templates
+      .filter((t) => (t.kind || 'school') === kind)
+      .map((t) => `<option value="${esc(t.id)}"${t.id === selected ? ' selected' : ''}>${esc(t.name)}</option>`)
+      .join('')
+  );
+}
+
+async function loadCatalog() {
+  const data = await api('/api/admin/catalog');
+  CATALOG = { programmes: data.programmes || [], companies: data.companies || [], templates: data.templates || [] };
+
+  const keepP = $('pTpl').value;
+  $('pTpl').innerHTML = tplOptions('school', keepP);
+  $('pTpl').value = keepP;
+  const keepC = $('cTpl').value;
+  $('cTpl').innerHTML = tplOptions('job', keepC);
+  $('cTpl').value = keepC;
+
+  const ptb = $('progTable').querySelector('tbody');
+  ptb.innerHTML =
+    CATALOG.programmes
+      .map(
+        (p) => `<tr>
+          <td class="small">${esc(p.school)}</td>
+          <td class="small">${esc(p.degree)}</td>
+          <td class="small">${esc(p.name)}</td>
+          <td><select data-tplprog="${esc(p.id)}">${tplOptions('school', p.template_id)}</select></td>
+          <td><button class="btn sm ghost" data-delprog="${esc(p.id)}" type="button">Remove</button></td>
+        </tr>`
+      )
+      .join('') || '<tr><td colspan="5" class="tiny muted">还没有录入学校项目</td></tr>';
+
+  const ctb = $('compTable').querySelector('tbody');
+  ctb.innerHTML =
+    CATALOG.companies
+      .map(
+        (c) => `<tr>
+          <td class="small">${esc(c.industry)}</td>
+          <td class="small">${esc(c.name)}</td>
+          <td><select data-tplcomp="${esc(c.id)}">${tplOptions('job', c.template_id)}</select></td>
+          <td><button class="btn sm ghost" data-delcomp="${esc(c.id)}" type="button">Remove</button></td>
+        </tr>`
+      )
+      .join('') || '<tr><td colspan="4" class="tiny muted">还没有录入行业公司</td></tr>';
+
+  ptb.querySelectorAll('[data-delprog]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      await api('/api/admin/catalog/programmes/' + b.dataset.delprog, { method: 'DELETE' });
+      toast('Programme removed');
+      loadCatalog();
+    })
+  );
+  ptb.querySelectorAll('[data-tplprog]').forEach((sel) =>
+    sel.addEventListener('change', async () => {
+      await api('/api/admin/catalog/programmes/' + sel.dataset.tplprog, {
+        method: 'PUT',
+        body: JSON.stringify({ template_id: sel.value })
+      });
+      toast('Template bound');
+      loadCatalog();
+    })
+  );
+  ctb.querySelectorAll('[data-delcomp]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      await api('/api/admin/catalog/companies/' + b.dataset.delcomp, { method: 'DELETE' });
+      toast('Company removed');
+      loadCatalog();
+    })
+  );
+  ctb.querySelectorAll('[data-tplcomp]').forEach((sel) =>
+    sel.addEventListener('change', async () => {
+      await api('/api/admin/catalog/companies/' + sel.dataset.tplcomp, {
+        method: 'PUT',
+        body: JSON.stringify({ template_id: sel.value })
+      });
+      toast('Template bound');
+      loadCatalog();
+    })
+  );
+}
+
+$('progForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/admin/catalog/programmes', {
+      method: 'POST',
+      body: JSON.stringify({
+        school: $('pSchool').value.trim(),
+        degree: $('pDegree').value.trim(),
+        name: $('pName').value.trim(),
+        template_id: $('pTpl').value
+      })
+    });
+    toast('Programme added');
+    e.target.reset();
+    await loadCatalog();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+$('compForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/admin/catalog/companies', {
+      method: 'POST',
+      body: JSON.stringify({
+        industry: $('cIndustry').value.trim(),
+        name: $('cName').value.trim(),
+        template_id: $('cTpl').value
+      })
+    });
+    toast('Company added');
+    e.target.reset();
+    await loadCatalog();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
 /* ------------------------------------------------------------------ boot */
 
 async function boot() {
@@ -482,7 +612,7 @@ async function boot() {
     const me = await api('/api/admin/me');
     if (!me.admin) return showLogin();
     showApp();
-    await Promise.all([loadSessions(), loadQuestions(), loadTemplates(), loadRubric()]);
+    await Promise.all([loadSessions(), loadQuestions(), loadTemplates(), loadCatalog(), loadRubric()]);
   } catch {
     showLogin();
   }

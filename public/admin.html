@@ -34,6 +34,7 @@
       <button class="tab active" data-tab="records">Records &amp; human scoring</button>
       <button class="tab" data-tab="questions">Question bank</button>
       <button class="tab" data-tab="templates">Interview templates</button>
+      <button class="tab" data-tab="targets">Targets · 目标设置</button>
       <button class="tab" data-tab="rubric">Rubric</button>
     </div>
 
@@ -52,7 +53,7 @@
           <table id="sessTable">
             <thead>
               <tr>
-                <th>Student</th><th>ID</th><th>Template</th><th>Kind</th><th>Answers</th>
+                <th>Student</th><th>ID</th><th>Target</th><th>Template</th><th>Kind</th><th>Answers</th>
                 <th>AI</th><th>Human</th><th>Status</th><th>Started</th><th></th>
               </tr>
             </thead>
@@ -130,7 +131,7 @@
       <div class="card">
         <h2>Existing templates</h2>
         <div style="overflow:auto"><table id="tplTable">
-          <thead><tr><th>Name</th><th>Kind</th><th>Invite code</th><th>Prep</th><th>Answer</th><th>Questions</th><th>Pool</th></tr></thead>
+          <thead><tr><th>Name</th><th>Kind</th><th>Code</th><th>Prep</th><th>Answer</th><th>Questions</th><th>Pool</th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
@@ -146,7 +147,7 @@
                 <option value="job">job · 求职面试</option>
               </select>
             </div>
-            <div class="field" style="width:150px"><label>Invite code</label><input id="tCode" placeholder="auto"></div>
+            <div class="field" style="width:150px"><label>Code (internal)</label><input id="tCode" placeholder="auto"></div>
           </div>
           <div class="row" style="flex-wrap:wrap">
             <div class="field" style="width:130px"><label>Prep (s)</label><input id="tPrep" type="number" value="30" min="5" max="300"></div>
@@ -162,6 +163,57 @@
           </div>
           <button class="btn primary" type="submit">Create template</button>
         </form>
+      </div>
+    </section>
+
+    <!-- targets (catalogue the student picks from) -->
+    <section id="panel-targets" class="hide">
+      <div class="card">
+        <div class="spread" style="margin-bottom:14px">
+          <h2 style="margin:0">学校项目 · School programmes</h2>
+          <span class="tiny muted">学生入口按 学校 → 学位 → 专业 三级下拉选择</span>
+        </div>
+        <div style="overflow:auto;max-height:36vh"><table id="progTable">
+          <thead><tr><th>学校 School</th><th>学位 Degree</th><th>专业 Programme</th><th>Template</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <form id="progForm" style="margin-top:16px">
+          <div class="row" style="flex-wrap:wrap;align-items:flex-start">
+            <div class="field" style="width:200px"><label>学校 School</label><input id="pSchool" required placeholder="新加坡国立大学"></div>
+            <div class="field" style="width:160px"><label>学位 Degree</label><input id="pDegree" required placeholder="硕士研究生"></div>
+            <div class="grow field"><label>专业 Programme</label><input id="pName" required placeholder="人力资本管理与分析理学（MSc in ...）"></div>
+          </div>
+          <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+            <div class="grow field"><label>绑定模板 Template (optional)</label>
+              <select id="pTpl"><option value="">— 通用升学面试 —</option></select>
+            </div>
+            <button class="btn primary" type="submit" style="margin-bottom:16px">Add programme</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="spread" style="margin-bottom:14px">
+          <h2 style="margin:0">行业公司 · Industries &amp; companies</h2>
+          <span class="tiny muted">求职入口按 行业 → 公司 两级下拉选择</span>
+        </div>
+        <div style="overflow:auto;max-height:36vh"><table id="compTable">
+          <thead><tr><th>行业 Industry</th><th>公司 Company</th><th>Template</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <form id="compForm" style="margin-top:16px">
+          <div class="row" style="flex-wrap:wrap;align-items:flex-start">
+            <div class="field" style="width:220px"><label>行业 Industry</label><input id="cIndustry" required placeholder="券商 / 互联网 / 咨询"></div>
+            <div class="grow field"><label>公司 Company</label><input id="cName" required placeholder="公司名称，或 通用"></div>
+          </div>
+          <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+            <div class="grow field"><label>绑定模板 Template (optional)</label>
+              <select id="cTpl"><option value="">— 通用求职面试 —</option></select>
+            </div>
+            <button class="btn primary" type="submit" style="margin-bottom:16px">Add company</button>
+          </div>
+        </form>
+        <p class="tiny muted">没绑定模板的项目会自动落到该类型的通用面试（通用题库，随机抽题）；绑定了就按该模板出题。</p>
       </div>
     </section>
 

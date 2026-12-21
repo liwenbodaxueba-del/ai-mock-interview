@@ -122,6 +122,19 @@ p { margin: 0 0 12px; }
 .btn.sm { padding: 8px 13px; font-size: 13px; border-radius: 9px; }
 .btn.block { width: 100%; }
 
+.seg { display: flex; gap: 8px; }
+.seg button {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #151a26;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.seg button.on { background: #1d2740; color: #eaf0ff; border-color: #3a4a72; }
+
 /* ---------- steps ---------- */
 .steps { display: flex; flex-direction: column; gap: 14px; margin: 22px 0 4px; }
 .step { display: flex; gap: 12px; align-items: flex-start; }
