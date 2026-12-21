@@ -136,6 +136,21 @@ function pickQuestions(template) {
   return shuffled.slice(0, n);
 }
 
+/* ------------------------------------------------------------- rubric pick */
+
+const KINDS = ['school', 'job'];
+
+function normalizeKind(v) {
+  const k = String(v || '').trim().toLowerCase();
+  return KINDS.includes(k) ? k : 'school';
+}
+
+function rubricFor(kind) {
+  const rows = all('SELECT * FROM rubric WHERE kind = ? ORDER BY position', normalizeKind(kind));
+  if (rows.length) return rows;
+  return all("SELECT * FROM rubric WHERE kind = 'school' ORDER BY position");
+}
+
 /* --------------------------------------------------------------- grading */
 
 const scoringJobs = new Set();
@@ -147,7 +162,8 @@ async function scoreSession(sessionId) {
     const session = get('SELECT * FROM sessions WHERE id = ?', sessionId);
     if (!session) return;
     const template = get('SELECT * FROM templates WHERE id = ?', session.template_id);
-    const rubric = all('SELECT * FROM rubric ORDER BY position');
+    const kind = normalizeKind(template.kind);
+    const rubric = rubricFor(kind);
     const answers = all('SELECT * FROM answers WHERE session_id = ? ORDER BY position', sessionId);
 
     for (const a of answers) {
@@ -172,7 +188,8 @@ async function scoreSession(sessionId) {
           mime: a.mime,
           filename: a.video_file || 'answer.webm',
           duration,
-          answerSeconds: template.answer_seconds
+          answerSeconds: template.answer_seconds,
+          kind
         });
       } catch (err) {
         console.error('[scoring] failed for answer', a.id, err.message);
@@ -229,7 +246,8 @@ function buildReport(sessionId) {
   const session = get('SELECT * FROM sessions WHERE id = ?', sessionId);
   if (!session) return null;
   const template = get('SELECT * FROM templates WHERE id = ?', session.template_id);
-  const rubric = all('SELECT name, weight FROM rubric ORDER BY position');
+  const kind = normalizeKind(template.kind);
+  const rubric = rubricFor(kind).map((r) => ({ name: r.name, weight: r.weight }));
   const answers = all('SELECT * FROM answers WHERE session_id = ? ORDER BY position', sessionId);
 
   const items = answers.map((a) => {
@@ -293,7 +311,8 @@ function buildReport(sessionId) {
       status: session.status,
       startedAt: session.started_at,
       finishedAt: session.finished_at,
-      templateName: template ? template.name : ''
+      templateName: template ? template.name : '',
+      kind
     },
     rubric: dims,
     answers: items,
@@ -365,7 +384,8 @@ function serveMedia(req, res, sessionId, fileName) {
 
   const stat = fs.statSync(filePath);
   const ext = path.extname(safe).toLowerCase();
-  const type = ext === '.mp4' ? 'video/mp4' : 'video/webm';
+  const stored = get('SELECT mime FROM answers WHERE video_file = ?', safe);
+  const type = (stored && stored.mime) || (ext === '.mp4' ? 'video/mp4' : 'video/webm');
   const range = req.headers.range;
 
   if (range) {
@@ -435,16 +455,28 @@ async function handleApi(req, res, url) {
   /* ---------------- student: start ---------------- */
   if (p === '/api/sessions' && method === 'POST') {
     const body = await readJson(req);
-    const code = String(body.code || '').trim().toUpperCase();
+    const rawCode = String(body.code || '').trim().toUpperCase();
     const name = String(body.name || '').trim();
     const studentNo = String(body.studentNo || '').trim();
-    if (!code || !name || !studentNo) return fail(res, 400, 'code, name and studentNo are required');
+    if (!name || !studentNo) return fail(res, 400, 'name and studentNo are required');
 
-    const template = get('SELECT * FROM templates WHERE UPPER(code) = ?', code);
-    if (!template) return fail(res, 404, 'Invalid invite code');
+    // The invite code only selects a template. Blank = default room, so a missing
+    // or mistyped code never becomes a dead end for the candidate.
+    const template = rawCode
+      ? get('SELECT * FROM templates WHERE UPPER(code) = ?', rawCode)
+      : get('SELECT * FROM templates ORDER BY created_at LIMIT 1');
+    if (!template) {
+      return fail(
+        res,
+        404,
+        rawCode
+          ? `Invite code "${rawCode}" does not exist. Check it with your teacher, or leave the code empty for the default room.`
+          : 'No interview template has been configured yet.'
+      );
+    }
 
     const qIds = pickQuestions(template);
-    if (!qIds.length) return fail(res, 400, 'No active questions in this template');
+    if (!qIds.length) return fail(res, 400, 'This template has no active questions yet.');
 
     const sessionId = uid(16);
     run(
@@ -458,7 +490,9 @@ async function handleApi(req, res, url) {
     return json(res, 201, {
       sessionId,
       template: {
+        id: template.id,
         name: template.name,
+        kind: normalizeKind(template.kind),
         prepSeconds: template.prep_seconds,
         answerSeconds: template.answer_seconds,
         questionCount: qIds.length,
@@ -484,6 +518,7 @@ async function handleApi(req, res, url) {
       },
       template: {
         name: template.name,
+        kind: normalizeKind(template.kind),
         prepSeconds: template.prep_seconds,
         answerSeconds: template.answer_seconds
       },
@@ -575,30 +610,36 @@ async function handleApi(req, res, url) {
   /* ---------------- admin: rubric ---------------- */
   if (p === '/api/admin/rubric' && method === 'GET') {
     if (!requireAdmin(req, res)) return;
-    return json(res, 200, { rubric: all('SELECT * FROM rubric ORDER BY position') });
+    const kind = normalizeKind(url.searchParams.get('kind'));
+    return json(res, 200, { kind, rubric: rubricFor(kind) });
   }
   if (p === '/api/admin/rubric' && method === 'PUT') {
     if (!requireAdmin(req, res)) return;
     const body = await readJson(req);
+    const kind = normalizeKind(body.kind);
     const rows = Array.isArray(body.rubric) ? body.rubric : [];
+    if (!rows.length) return fail(res, 400, 'rubric must contain at least one dimension');
     const sum = rows.reduce((a, r) => a + Number(r.weight || 0), 0);
     if (Math.abs(sum - 1) > 0.001) return fail(res, 400, 'Weights must add up to 1.0');
 
-    run('DELETE FROM rubric');
+    run('DELETE FROM rubric WHERE kind = ?', kind);
     rows.forEach((r, i) => {
       run(
-        'INSERT INTO rubric (id, name, weight, anchor1, anchor3, anchor5, position) VALUES (?,?,?,?,?,?,?)',
-        uid(8), String(r.name), Number(r.weight), r.anchor1 || '', r.anchor3 || '', r.anchor5 || '', i
+        'INSERT INTO rubric (id, name, weight, anchor1, anchor3, anchor5, position, kind) VALUES (?,?,?,?,?,?,?,?)',
+        uid(8), String(r.name), Number(r.weight), r.anchor1 || '', r.anchor3 || '', r.anchor5 || '', i, kind
       );
     });
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, kind });
   }
 
   /* ---------------- admin: questions ---------------- */
   if (p === '/api/admin/questions' && method === 'GET') {
     if (!requireAdmin(req, res)) return;
+    const kind = url.searchParams.get('kind');
     return json(res, 200, {
-      questions: all('SELECT * FROM questions ORDER BY type, created_at')
+      questions: kind
+        ? all('SELECT * FROM questions WHERE kind = ? AND active = 1 ORDER BY type, created_at', normalizeKind(kind))
+        : all('SELECT * FROM questions WHERE active = 1 ORDER BY kind, type, created_at')
     });
   }
   if (p === '/api/admin/questions' && method === 'POST') {
@@ -607,8 +648,9 @@ async function handleApi(req, res, url) {
     if (!b.text) return fail(res, 400, 'text is required');
     const id = uid(8);
     run(
-      'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at) VALUES (?,?,?,?,?,?,?,?)',
-      id, b.type || 'behavioral', b.text, b.dimension || '', b.good_points || '', Number(b.suggest_seconds || 90), 1, now()
+      'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at, kind) VALUES (?,?,?,?,?,?,?,?,?)',
+      id, b.type || 'behavioral', b.text, b.dimension || '', b.good_points || '',
+      Number(b.suggest_seconds || 90), 1, now(), normalizeKind(b.kind)
     );
     return json(res, 201, { ok: true, id });
   }
@@ -621,9 +663,10 @@ async function handleApi(req, res, url) {
     }
     const b = await readJson(req);
     run(
-      'UPDATE questions SET type = COALESCE(?, type), text = COALESCE(?, text), dimension = COALESCE(?, dimension), good_points = COALESCE(?, good_points), suggest_seconds = COALESCE(?, suggest_seconds) WHERE id = ?',
+      'UPDATE questions SET type = COALESCE(?, type), text = COALESCE(?, text), dimension = COALESCE(?, dimension), good_points = COALESCE(?, good_points), suggest_seconds = COALESCE(?, suggest_seconds), kind = COALESCE(?, kind) WHERE id = ?',
       b.type ?? null, b.text ?? null, b.dimension ?? null, b.good_points ?? null,
-      b.suggest_seconds != null ? Number(b.suggest_seconds) : null, m[1]
+      b.suggest_seconds != null ? Number(b.suggest_seconds) : null,
+      b.kind ? normalizeKind(b.kind) : null, m[1]
     );
     return json(res, 200, { ok: true });
   }
@@ -631,19 +674,20 @@ async function handleApi(req, res, url) {
     if (!requireAdmin(req, res)) return;
     const b = await readJson(req, 5 * 1024 * 1024);
     const rows = Array.isArray(b.rows) ? b.rows : [];
+    const fallbackKind = normalizeKind(b.kind);
     let added = 0;
     for (const r of rows) {
       const text = String(r.text || r['题目'] || '').trim();
       if (!text) continue;
       run(
-        'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at) VALUES (?,?,?,?,?,?,?,?)',
+        'INSERT INTO questions (id, type, text, dimension, good_points, suggest_seconds, active, created_at, kind) VALUES (?,?,?,?,?,?,?,?,?)',
         uid(8),
         String(r.type || r['题型'] || 'behavioral'),
         text,
         String(r.dimension || r['考察维度'] || ''),
         String(r.good_points || r['好答案要点'] || ''),
         Number(r.suggest_seconds || r['建议时长'] || 90),
-        1, now()
+        1, now(), r.kind ? normalizeKind(r.kind) : fallbackKind
       );
       added++;
     }
@@ -669,9 +713,10 @@ async function handleApi(req, res, url) {
     if (get('SELECT id FROM templates WHERE UPPER(code) = ?', code)) return fail(res, 400, 'Invite code already exists');
     const id = uid(8);
     run(
-      'INSERT INTO templates (id, name, prep_seconds, answer_seconds, question_count, allow_retry, strict_mode, code, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO templates (id, name, prep_seconds, answer_seconds, question_count, allow_retry, strict_mode, code, created_at, kind) VALUES (?,?,?,?,?,?,?,?,?,?)',
       id, b.name, Number(b.prep_seconds || 30), Number(b.answer_seconds || 90),
-      Number(b.question_count || 3), b.allow_retry ? 1 : 0, b.strict_mode === false ? 0 : 1, code, now()
+      Number(b.question_count || 3), b.allow_retry ? 1 : 0, b.strict_mode === false ? 0 : 1, code, now(),
+      normalizeKind(b.kind)
     );
     const ids = Array.isArray(b.questionIds) ? b.questionIds : [];
     ids.forEach((qid, i) => {
@@ -697,6 +742,7 @@ async function handleApi(req, res, url) {
         status: s.status,
         startedAt: s.started_at,
         templateName: rep ? rep.session.templateName : '',
+        kind: rep ? rep.session.kind : 'school',
         aiPercent: rep ? rep.totals.aiPercent : null,
         humanPercent: rep ? rep.totals.humanPercent : null,
         answered: rep ? rep.answers.length : 0
@@ -743,13 +789,18 @@ async function handleApi(req, res, url) {
   /* ---------------- admin: export ---------------- */
   if (p === '/api/admin/export.csv' && method === 'GET') {
     if (!requireAdmin(req, res)) return;
-    const rubric = all('SELECT name, weight FROM rubric ORDER BY position');
+    // Union of every dimension across interview kinds, so one file can hold both
+    // school and job sessions without dropping columns.
+    const dims = [];
+    for (const r of all('SELECT name FROM rubric ORDER BY kind, position')) {
+      if (!dims.includes(r.name)) dims.push(r.name);
+    }
     const rows = all('SELECT * FROM sessions ORDER BY started_at DESC');
     const header = [
-      'student_no', 'student_name', 'template', 'status', 'started_at',
+      'student_no', 'student_name', 'template', 'template_kind', 'status', 'started_at',
       'position', 'question', 'duration_s', 'interrupted',
       'ai_total', 'ai_percent', 'human_percent',
-      ...rubric.flatMap((r) => [`ai_${r.name}`, `human_${r.name}`]),
+      ...dims.flatMap((d) => [`ai_${d}`, `human_${d}`]),
       'skeleton'
     ];
     const lines = [header.join(',')];
@@ -758,11 +809,11 @@ async function handleApi(req, res, url) {
       if (!rep) continue;
       for (const a of rep.answers) {
         const cells = [
-          s.student_no, s.student_name, rep.session.templateName, s.status, s.started_at,
+          s.student_no, s.student_name, rep.session.templateName, rep.session.kind, s.status, s.started_at,
           a.position, a.question, a.duration, a.interrupted ? 1 : 0,
           a.summary ? a.summary.total : '', a.summary ? a.summary.percent : '', humanPercent(a, rep.rubric),
-          ...rep.rubric.flatMap((r) => {
-            const sc = a.scores.find((x) => x.dimension === r.name) || {};
+          ...dims.flatMap((d) => {
+            const sc = a.scores.find((x) => x.dimension === d) || {};
             return [sc.aiScore ?? '', sc.humanScore ?? ''];
           }),
           a.summary ? a.summary.skeleton : ''

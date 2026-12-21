@@ -16,6 +16,16 @@ It does four things and nothing else:
 
 No build step. No npm dependencies. Node 22.5+ only.
 
+Two interview kinds ship in the box, sharing one engine but **not** one yardstick:
+
+| Kind | For | Question bank | Rubric emphasis |
+|---|---|---|---|
+| `school` | Graduate-admissions interviews | 15 English prompts | Relevance / Structure / Specificity / Delivery, 25% each |
+| `job` | Hiring interviews | 11 Chinese prompts | 岗位匹配 30% / 成果与证据 30% / 思辨与解题 20% / 表达与沟通 20% |
+
+Each kind keeps its own questions, rubric, weights and grading persona. A session is scored against
+the rubric of the template it came from, so the two never bleed into each other.
+
 ---
 
 ## Quick start
@@ -35,8 +45,21 @@ Open:
 | http://localhost:3000 | Student entry |
 | http://localhost:3000/admin | Teacher console (password from `.env`) |
 
-First run creates `data/app.db`, seeds a default rubric, 15 questions across four types, and one
-template with invite code **`NUS2027`**.
+First run creates `data/app.db`, seeds both rubrics, 26 questions across four types, and two
+templates:
+
+| Invite code | Kind | Sample size |
+|---|---|---|
+| **`NUS2027`** | school | 3 of 15 |
+| **`CAREER2026`** | job | 3 of 11 |
+
+The invite code is **optional**. Left blank, the student drops into the default room (the oldest
+template). A mistyped code returns a message telling them exactly that instead of a dead end —
+nobody gets stuck at the door.
+
+The device check is equally forgiving: the 10-second test take is optional, and if no camera is
+available the interview still runs as a **voice-only** recording. Only a missing microphone plus
+missing camera stops you, and that state offers a Retry button rather than a wall.
 
 Without ASR/LLM keys the app still runs end to end in **demo mode**: scores are heuristic and
 labelled as such everywhere. That exists so you can rehearse the flow before wiring a provider.
@@ -92,13 +115,14 @@ Hard rules, enforced in `public/interview.js` and on the server:
 
 ## Rubric design
 
-The rubric is data, not code. Edit it in **Teacher console → Rubric**.
+The rubric is data, not code. Edit it in **Teacher console → Rubric**, and switch between the two
+kinds with the tabs at the top — each kind stores its own dimensions and weights.
 
 Each dimension has a weight and three anchors (score 1, 3, 5) written as *observable behaviour*.
 Those anchors are injected verbatim into the grading prompt, so the quality of your anchors is
 the quality of your scoring.
 
-Defaults shipped:
+Defaults shipped for **school**:
 
 | Dimension | Weight | Measures |
 |---|---|---|
@@ -106,6 +130,19 @@ Defaults shipped:
 | Structure | 25% | An audible framework (STAR or four-part) |
 | Specificity | 25% | Concrete situation, own actions, measurable result |
 | Delivery | 25% | Pace, filler words, lands between 80–90s |
+
+Defaults shipped for **job**:
+
+| Dimension | Weight | Measures |
+|---|---|---|
+| 岗位匹配 | 30% | Role requirements, own evidence, why this company at this stage |
+| 成果与证据 | 30% | Situation, own actions, quantified result with a stated baseline |
+| 思辨与解题 | 20% | Judgement plus evidence plus the boundary where it flips |
+| 表达与沟通 | 20% | Steady pace, looks at the lens, lands inside 80–90s |
+
+The difference in weights is the point: admissions rewards potential and reasoning, hiring rewards
+demonstrated outcomes and fit. Do not reuse one kind's anchors for the other — the wording drives
+what the model actually listens for.
 
 Score maths: each dimension is 1–5. `total = Σ(score × 5 × weight)` out of 20, reported as a
 percentage. Human scores use the same scale and are stored alongside, never overwritten.
@@ -121,6 +158,15 @@ The grading prompt (`src/scoring.js`) enforces:
 - A dimension with no evidence scores 1 with the reason `Not addressed`.
 - `skeleton` is three sentences and must never become a script.
 - No rewards for accent, gender, or name.
+
+For `job` sessions the prompt adds four hiring-specific rules:
+
+- Quantified outcomes only count when the candidate states a baseline, a scope and their own
+  contribution; team results they cannot attribute cap at 3.
+- Fit is judged against the stated role requirements, never against the prestige of past employers.
+- Reasons and skeleton are written in the language of the transcript (Chinese in, Chinese out).
+- Age, gender, marital status, ethnicity and other protected attributes are never scored; if
+  volunteered, they are ignored.
 
 Objective delivery signals are computed in code, not guessed by the model: word count,
 words-per-minute, filler-word count and per-100-word rate. Those numbers are passed into the
@@ -142,6 +188,13 @@ folder and start the server there.
 
 Schema lives in `src/db.js`. Tables: `questions`, `rubric`, `templates`, `template_questions`,
 `sessions`, `session_questions`, `answers`, `scores`, `answer_summaries`.
+
+`questions`, `rubric` and `templates` each carry a `kind` column (`'school'` | `'job'`), added by
+an idempotent `ALTER TABLE` on boot, so an existing database upgrades in place without losing a
+single session. Existing rows default to `school`.
+
+Each answer's `mime` is stored and replayed as the response `Content-Type`, which is what lets a
+voice-only answer (`audio/webm`) play back in the same player as a video one.
 
 ---
 
@@ -175,7 +228,7 @@ Student:
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/sessions` | `{code, name, studentNo}` → session + questions |
+| POST | `/api/sessions` | `{code?, name, studentNo}` → session + questions. `code` is optional; blank means the default room |
 | GET | `/api/sessions/:id` | Session status |
 | POST | `/api/sessions/:id/answers/:pos` | Raw video body; headers `X-Duration`, `X-Interrupted` |
 | POST | `/api/sessions/:id/finish` | Closes the session and starts scoring |
@@ -186,10 +239,10 @@ Teacher (cookie auth via `POST /api/admin/login`):
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET/POST/PUT/DELETE | `/api/admin/questions[/:id]` | Question bank |
-| POST | `/api/admin/questions/import` | Bulk rows |
-| GET/POST | `/api/admin/templates` | Templates |
-| GET/PUT | `/api/admin/rubric` | Rubric |
+| GET/POST/PUT/DELETE | `/api/admin/questions[/:id]` | Question bank, scoped by `kind` |
+| POST | `/api/admin/questions/import` | Bulk rows, each row carries `kind` |
+| GET/POST | `/api/admin/templates` | Templates, each with a `kind` |
+| GET/PUT | `/api/admin/rubric?kind=school\|job` | Rubric for that kind |
 | GET | `/api/admin/sessions[/:id]` | Records |
 | POST | `/api/admin/sessions/:id/rescore` | Re-run AI on a session |
 | POST | `/api/admin/scores` | Human score for one dimension |
@@ -203,6 +256,9 @@ Teacher (cookie auth via `POST /api/admin/login`):
   heard. Review the transcript before trusting a low score.
 - **Delivery is partly heuristic.** Pace and filler counts are objective; eye contact and posture
   are not measured at all. Use the recording for that.
+- **Voice-only mode scores the same as video.** The rubric never penalises a missing camera, so a
+  student on audio alone is graded on words and pacing only. Read the recording before ranking
+  those candidates against the rest.
 - **No proctoring.** One session id is one capability. A determined student could share a link or
   record with a second person in the room. This is a practice tool, not an exam.
 - **SQLite + local disk** is deliberate. It is right for one teacher and a few hundred sessions,
@@ -215,7 +271,7 @@ Teacher (cookie auth via `POST /api/admin/login`):
 ```
 server.js            HTTP server, routing, scoring queue, CSV export
 src/db.js            Schema + helpers (node:sqlite)
-src/seed.js          Default rubric, question bank, template
+src/seed.js          Default rubrics, question banks, templates for both kinds
 src/scoring.js       ASR call, delivery metrics, LLM grading prompt
 public/              Student entry, interview room, report, teacher console
 data/                Runtime state (gitignored)

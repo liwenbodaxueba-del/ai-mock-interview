@@ -59,11 +59,16 @@
       <div class="meter grow"><i id="micBar"></i></div>
     </div>
 
-    <div class="row" style="margin:18px 0 6px">
+    <div class="row" style="margin:18px 0 6px;flex-wrap:wrap">
       <button class="btn sm" id="testBtn" type="button">Test take (10s)</button>
       <button class="btn sm ghost" id="retestBtn" type="button" disabled>Play it back</button>
+      <button class="btn sm ghost hide" id="retryBtn" type="button">Retry devices</button>
       <span class="tiny muted" id="testNote"></span>
     </div>
+
+    <p class="tiny muted" style="margin:0 0 6px">
+      No camera? Press "Allow" for the microphone only — the interview still runs, and the recording is voice-only.
+    </p>
 
     <div style="border-top:1px solid var(--line);margin:18px 0;padding-top:16px">
       <div class="tiny muted" style="line-height:1.7">

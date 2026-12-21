@@ -13,6 +13,7 @@
 const BASE = process.env.BASE || 'http://localhost:3000';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'change-me-please';
 const CODE = process.env.INVITE_CODE || 'NUS2027';
+const CODE_JOB = process.env.JOB_INVITE_CODE || 'CAREER2026';
 
 let failures = 0;
 
@@ -147,6 +148,60 @@ async function main() {
     body: JSON.stringify({ rubric: rubric.rubric.map((r) => ({ ...r, weight: 0.5 })) })
   });
   check('rubric weight validation', badWeights.status === 400, `status ${badWeights.status}`);
+
+  /* ------- second interview kind: job must score on its own rubric ------- */
+  const jobCreated = await fetch(`${BASE}/api/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: CODE_JOB, name: 'E2E Job', studentNo: 'E2E-002' })
+  });
+  const jobSession = await jobCreated.json();
+  check(
+    'job session created with kind=job',
+    jobCreated.status === 201 && jobSession.template && jobSession.template.kind === 'job',
+    JSON.stringify(jobSession).slice(0, 160)
+  );
+
+  let jobReport = null;
+  if (jobSession.sessionId) {
+    for (let i = 0; i < jobSession.questions.length; i++) {
+      await fetch(`${BASE}/api/sessions/${jobSession.sessionId}/answers/${i}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/webm', 'X-Duration': '71' },
+        body: Buffer.alloc(24 * 1024, 3)
+      });
+    }
+    await fetch(`${BASE}/api/sessions/${jobSession.sessionId}/finish`, { method: 'POST' });
+    for (let i = 0; i < 40; i++) {
+      const res = await (await fetch(`${BASE}/api/sessions/${jobSession.sessionId}/report`)).json();
+      if (res.ready) {
+        jobReport = res.report;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  check('job report became ready', Boolean(jobReport));
+  if (jobReport) {
+    const names = jobReport.rubric.map((r) => r.name);
+    check('job report uses the job rubric', jobReport.rubric.length === 4 && names.includes('\u5c97\u4f4d\u5339\u914d'), names.join('/'));
+    check(
+      'job rubric weights sum to 1',
+      Math.abs(jobReport.rubric.reduce((a, r) => a + r.weight, 0) - 1) < 0.001,
+      jobReport.rubric.map((r) => r.weight).join('+')
+    );
+    check('job report carries kind=job', jobReport.session.kind === 'job', String(jobReport.session.kind));
+    check('job answers scored on 4 dims', jobReport.answers.every((a) => a.scores.length === 4));
+  }
+
+  /* ------- a missing invite code must not block anyone ------- */
+  const noCode = await fetch(`${BASE}/api/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: '', name: 'E2E NoCode', studentNo: 'E2E-003' })
+  });
+  const noCodeBody = await noCode.json();
+  check('blank invite code falls back to default room', noCode.status === 201 && Boolean(noCodeBody.sessionId), JSON.stringify(noCodeBody).slice(0, 160));
 
   console.log(`\n${failures === 0 ? 'PASS' : 'FAIL'} — ${failures} failure(s)\n`);
   process.exit(failures === 0 ? 0 : 1);

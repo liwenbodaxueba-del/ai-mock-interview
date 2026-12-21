@@ -78,9 +78,23 @@ function rubricBlock(rubric) {
     .join('\n');
 }
 
-function systemPrompt(rubric) {
+function systemPrompt(rubric, kind) {
+  const job = kind === 'job';
+  const persona = job
+    ? 'You are a hiring manager scoring one spoken interview answer from a job candidate.'
+    : 'You are a strict but fair admissions interview assessor for a Master\u2019s programme.';
+  const extra = job
+    ? [
+        '7. Credit quantified outcomes only when the candidate states a baseline, a scope, and their own contribution. Team results the candidate cannot attribute score no higher than 3.',
+        '8. Judge fit against the stated role requirements, not against prestige of past employers.',
+        '9. Write every reason and the skeleton in the language of the transcript (Chinese transcript \u2192 Chinese output).',
+        '10. Never ask the candidate to reveal age, gender, marital status, ethnicity, or other protected personal information; if the transcript volunteers it, ignore it entirely.'
+      ]
+    : [
+        '7. Judge potential for the programme, not the prestige of the candidate\u2019s current school.'
+      ];
   return [
-    'You are a strict but fair admissions interview assessor for a Master\u2019s programme.',
+    persona,
     'You score a single spoken answer against a fixed rubric.',
     '',
     'Rubric:',
@@ -93,6 +107,7 @@ function systemPrompt(rubric) {
     '4. If evidence for a dimension is absent, give 1 and set the reason to "Not addressed".',
     '5. "skeleton" is a three-sentence outline of a stronger answer, not a script. Never write a full script.',
     '6. Judge what was said, not what you guess they meant. Do not reward accent, gender, or name.',
+    ...extra,
     '',
     'Return this exact shape:',
     '{"dimension_scores":{"<name>":0},"deductions":[{"dimension":"","evidence":"","reason":""}],"skeleton":"","flags":{"overtime":false,"too_short":false,"off_topic":false}}'
@@ -133,18 +148,19 @@ function extractJson(text) {
   }
 }
 
-function demoGrade({ question, rubric, metrics, duration, answerSeconds }) {
+function demoGrade({ question, rubric, metrics, duration, answerSeconds, kind }) {
   // Deterministic pseudo-scores so the demo flow is stable across reruns.
   let h = 0;
   const key = question.id + '|' + metrics.words + '|' + Math.round(duration);
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 100003;
 
   const base = 2 + (h % 3); // 2..4
+  const deliveryName = rubric.find((r) => /Delivery|\u8868\u8fbe/.test(r.name))?.name;
   const dims = rubric.map((r, i) => {
     let score = 1 + (((h >> (i * 3)) % 5) + base - 2) % 5;
     score = Math.min(5, Math.max(1, score));
     const reason =
-      r.name === 'Delivery'
+      r.name === deliveryName
         ? `Demo mode. Speaking rate ${metrics.wpm} wpm with ${metrics.fillers} filler words over ${duration.toFixed(0)}s.`
         : `Demo mode. Heuristic score from answer length (${metrics.words} words) and rubric position. Connect an LLM key for real assessment.`;
     return { name: r.name, score, reason };
@@ -156,7 +172,9 @@ function demoGrade({ question, rubric, metrics, duration, answerSeconds }) {
       .filter((d) => d.score <= 3)
       .map((d) => ({ dimension: d.name, evidence: '(demo)', reason: d.reason })),
     skeleton:
-      'Open with a one-line direct answer to the question. Give one concrete situation with your own action and a measurable result. Close by linking it to the programme and your next step.',
+      kind === 'job'
+        ? '\u5148\u7528\u4e00\u53e5\u8bdd\u7ed9\u51fa\u7ed3\u8bba\u6216\u5b9a\u4f4d\uff1b\u518d\u7528\u4e00\u4e2a\u5177\u4f53\u9879\u76ee\u8bf4\u6e05\u60c5\u5883\u3001\u4f60\u7684\u52a8\u4f5c\u4e0e\u53ef\u91cf\u5316\u7ed3\u679c\uff1b\u6700\u540e\u6536\u5728\u4e3a\u4ec0\u4e48\u662f\u8fd9\u4e2a\u5c97\u4f4d\u3001\u8fd9\u5bb6\u516c\u53f8\u3001\u8fd9\u4e2a\u9636\u6bb5\u3002'
+        : 'Open with a one-line direct answer to the question. Give one concrete situation with your own action and a measurable result. Close by linking it to the programme and your next step.',
     flags: {
       overtime: duration > answerSeconds + 2,
       too_short: metrics.words < 40,
@@ -166,13 +184,13 @@ function demoGrade({ question, rubric, metrics, duration, answerSeconds }) {
   };
 }
 
-async function gradeWithLLM({ question, rubric, transcript, metrics, duration, answerSeconds }) {
+async function gradeWithLLM({ question, rubric, transcript, metrics, duration, answerSeconds, kind }) {
   const body = {
     model: LLM_MODEL,
     temperature: LLM_TEMP,
     response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: systemPrompt(rubric) },
+      { role: 'system', content: systemPrompt(rubric, kind) },
       { role: 'user', content: userPrompt({ question, transcript, metrics, duration, answerSeconds }) }
     ]
   };
@@ -224,7 +242,7 @@ function normalize(parsed, rubric, metrics, duration, answerSeconds) {
   };
 }
 
-async function evaluate({ question, rubric, buffer, mime, filename, duration, answerSeconds }) {
+async function evaluate({ question, rubric, buffer, mime, filename, duration, answerSeconds, kind }) {
   let transcript = '';
   let asrStatus = 'skipped';
   let asrError = null;
@@ -243,12 +261,12 @@ async function evaluate({ question, rubric, buffer, mime, filename, duration, an
   const metrics = buildMetrics(transcript, duration);
 
   if (!llmEnabled) {
-    const demo = demoGrade({ question, rubric, metrics, duration, answerSeconds });
+    const demo = demoGrade({ question, rubric, metrics, duration, answerSeconds, kind });
     const norm = normalize(demo, rubric, metrics, duration, answerSeconds);
     return { ...norm, transcript, asrStatus, asrError, metrics };
   }
 
-  const raw = await gradeWithLLM({ question, rubric, transcript, metrics, duration, answerSeconds });
+  const raw = await gradeWithLLM({ question, rubric, transcript, metrics, duration, answerSeconds, kind });
   const norm = normalize(raw, rubric, metrics, duration, answerSeconds);
   return { ...norm, transcript, asrStatus, asrError, metrics };
 }

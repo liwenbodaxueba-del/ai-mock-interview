@@ -108,6 +108,7 @@ async function loadSessions() {
       <td>${esc(s.studentName)}</td>
       <td class="mono tiny">${esc(s.studentNo)}</td>
       <td class="small muted">${esc(s.templateName)}</td>
+      <td><span class="badge ${s.kind === 'job' ? 'warn' : ''}">${esc(s.kind || 'school')}</span></td>
       <td class="num">${s.answered}</td>
       <td class="num">${s.aiPercent != null ? Math.round(s.aiPercent) : '\u2014'}</td>
       <td class="num">${s.humanPercent != null ? Math.round(s.humanPercent) : '\u2014'}</td>
@@ -248,6 +249,8 @@ async function saveHuman(position) {
 
 /* ------------------------------------------------------------- questions */
 
+const KIND_LABEL = { school: 'school', job: 'job' };
+
 async function loadQuestions() {
   const data = await api('/api/admin/questions');
   QUESTIONS = data.questions || [];
@@ -255,6 +258,7 @@ async function loadQuestions() {
   const tb = $('qTable').querySelector('tbody');
   tb.innerHTML = QUESTIONS.map(
     (q) => `<tr>
+      <td><span class="badge ${q.kind === 'job' ? 'warn' : ''}">${esc(KIND_LABEL[q.kind] || q.kind || 'school')}</span></td>
       <td><span class="badge">${esc(q.type)}</span></td>
       <td class="small">${esc(q.text)}</td>
       <td class="small muted">${esc(q.dimension || '')}</td>
@@ -276,6 +280,7 @@ $('qForm').addEventListener('submit', async (e) => {
   await api('/api/admin/questions', {
     method: 'POST',
     body: JSON.stringify({
+      kind: $('qKind').value,
       type: $('qType').value,
       text: $('qText').value,
       dimension: $('qDim').value,
@@ -346,6 +351,7 @@ async function loadTemplates() {
   tb.innerHTML = TEMPLATES.map(
     (t) => `<tr>
       <td>${esc(t.name)}</td>
+      <td><span class="badge ${t.kind === 'job' ? 'warn' : ''}">${esc(KIND_LABEL[t.kind] || t.kind || 'school')}</span></td>
       <td class="mono">${esc(t.code)}</td>
       <td class="num">${t.prep_seconds}s</td>
       <td class="num">${t.answer_seconds}s</td>
@@ -358,13 +364,19 @@ async function loadTemplates() {
 function renderPool() {
   const box = $('tPool');
   if (!box) return;
-  box.innerHTML = QUESTIONS.map(
-    (q) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 4px;font-size:13px;cursor:pointer">
+  const kind = $('tKind') ? $('tKind').value : 'school';
+  const pool = QUESTIONS.filter((q) => (q.kind || 'school') === kind);
+  box.innerHTML = pool
+    .map(
+      (q) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 4px;font-size:13px;cursor:pointer">
       <input type="checkbox" value="${esc(q.id)}" style="margin-top:3px">
       <span><span class="badge" style="margin-right:6px">${esc(q.type)}</span>${esc(q.text)}</span>
     </label>`
-  ).join('');
+    )
+    .join('') || '<span class="tiny muted">No questions in this kind yet — add some in Question bank.</span>';
 }
+
+$('tKind').addEventListener('change', renderPool);
 
 $('tplForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -374,6 +386,7 @@ $('tplForm').addEventListener('submit', async (e) => {
     method: 'POST',
     body: JSON.stringify({
       name: $('tName').value,
+      kind: $('tKind').value,
       code: $('tCode').value,
       prep_seconds: Number($('tPrep').value),
       answer_seconds: Number($('tAnswer').value),
@@ -390,11 +403,26 @@ $('tplForm').addEventListener('submit', async (e) => {
 
 /* ---------------------------------------------------------------- rubric */
 
-async function loadRubric() {
-  const data = await api('/api/admin/rubric');
+let RUBRIC_KIND = 'school';
+
+async function loadRubric(kind) {
+  if (kind) RUBRIC_KIND = kind;
+  const data = await api('/api/admin/rubric?kind=' + encodeURIComponent(RUBRIC_KIND));
   RUBRIC = data.rubric || [];
+  document.querySelectorAll('.kind-tab').forEach((b) => {
+    const on = b.dataset.rkind === RUBRIC_KIND;
+    b.classList.toggle('active', on);
+    b.classList.toggle('ghost', !on);
+  });
+  $('rubricNote').textContent = RUBRIC_KIND === 'job'
+    ? 'Editing the 求职面试 rubric (岗位匹配 30% / 成果与证据 30% by default).'
+    : 'Editing the 升学面试 rubric.';
   renderRubric();
 }
+
+document.querySelectorAll('.kind-tab').forEach((b) => {
+  b.addEventListener('click', () => loadRubric(b.dataset.rkind));
+});
 
 function renderRubric() {
   const box = $('rubricEditor');
@@ -442,8 +470,8 @@ $('saveRubric').addEventListener('click', async () => {
     $('rubricNote').textContent = `Weights total ${sum.toFixed(2)} — must be 1.00`;
     return;
   }
-  await api('/api/admin/rubric', { method: 'PUT', body: JSON.stringify({ rubric }) });
-  $('rubricNote').textContent = 'Saved';
+  await api('/api/admin/rubric', { method: 'PUT', body: JSON.stringify({ kind: RUBRIC_KIND, rubric }) });
+  $('rubricNote').textContent = 'Saved · ' + RUBRIC_KIND;
   toast('Rubric saved');
 });
 

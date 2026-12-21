@@ -160,6 +160,18 @@ function micMeter(streamObj) {
 /* ---------------------------------------------------------------- check */
 
 let checkReady = false;
+let videoOk = false;
+
+function pickAudioMime() {
+  if (!window.MediaRecorder) return '';
+  const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+  for (const t of list) {
+    try {
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    } catch {}
+  }
+  return '';
+}
 
 async function initCheck() {
   const checkVideo = $('checkVideo');
@@ -167,24 +179,64 @@ async function initCheck() {
   const errEl = $('checkErr');
   const stateBadge = $('checkState');
 
+  checkReady = false;
+  videoOk = false;
+  errEl.textContent = '';
+  stateBadge.textContent = 'Checking devices';
+  stateBadge.className = 'badge';
+  $('retryBtn').classList.add('hide');
+
   try {
     stream = await openCamera(checkVideo);
-    mime = pickMime();
-    micMeter(stream);
-    checkReady = true;
-    stateBadge.textContent = mime ? 'Camera and mic ready' : 'Camera ready \u00b7 no recorder';
-    stateBadge.className = 'badge ok';
-    checkMeta.textContent = mime ? 'Live \u00b7 ' + mime.replace('video/', '') : 'Live preview';
-    $('beginBtn').disabled = !mime;
-    if (!mime) errEl.textContent = 'This browser cannot record video. Please switch to Chrome, Edge, or Safari 17+.';
-  } catch (err) {
-    checkReady = false;
-    stateBadge.textContent = 'Permission blocked';
-    stateBadge.className = 'badge bad';
-    errEl.textContent =
-      'We could not open your camera: ' + err.message + '. Allow camera and microphone access in the address bar, then reload.';
+    videoOk = true;
+  } catch (videoErr) {
+    // Camera may be absent, busy, or blocked. A spoken interview still works
+    // with audio only, so never dead-end the candidate here.
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      checkVideo.removeAttribute('src');
+      checkMeta.textContent = 'Audio only \u00b7 no camera';
+    } catch (audioErr) {
+      checkReady = false;
+      stateBadge.textContent = 'No mic or camera';
+      stateBadge.className = 'badge bad';
+      $('retryBtn').classList.remove('hide');
+      errEl.textContent =
+        'No microphone or camera is available (' + audioErr.message + '). Allow access in the address bar, plug in a headset, then press Retry. You can still start the interview after that.';
+      $('beginBtn').disabled = true;
+      return;
+    }
   }
+
+  mime = videoOk ? pickMime() : pickAudioMime();
+  micMeter(stream);
+  checkReady = true;
+
+  if (!mime) {
+    stateBadge.textContent = 'Recorder unavailable';
+    stateBadge.className = 'badge bad';
+    errEl.textContent = 'This browser cannot record audio. Please open the page in Chrome, Edge, or Safari 17+.';
+    $('beginBtn').disabled = true;
+    return;
+  }
+
+  stateBadge.textContent = videoOk ? 'Camera and mic ready' : 'Mic only \u00b7 no camera';
+  stateBadge.className = 'badge ok';
+  checkMeta.textContent = (videoOk ? 'Live \u00b7 ' : 'Audio only \u00b7 ') + mime.replace(/^(video|audio)\//, '');
+  $('beginBtn').disabled = false;
+  previewMeta.textContent = videoOk ? 'Camera preview' : 'Audio only \u00b7 no camera';
+  $('testBtn').disabled = false;
 }
+
+$('retryBtn').addEventListener('click', () => {
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+  }
+  initCheck();
+});
 
 /* test take */
 let testRec = null;
@@ -210,7 +262,7 @@ $('testBtn').addEventListener('click', async () => {
   testChunks = [];
   let recObj;
   try {
-    recObj = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+    recObj = new MediaRecorder(stream, recorderOptions(mime));
   } catch (e) {
     note.textContent = 'Recorder unavailable: ' + e.message;
     return;
@@ -265,11 +317,18 @@ $('retestBtn').addEventListener('click', async () => {
 
 /* ------------------------------------------------------------- recording */
 
+function recorderOptions(type) {
+  const opts = { mimeType: type };
+  if (type.startsWith('video/')) opts.videoBitsPerSecond = 2500000;
+  else opts.audioBitsPerSecond = 128000;
+  return opts;
+}
+
 function startRecording() {
   return new Promise((resolve, reject) => {
     chunks = [];
     try {
-      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+      rec = new MediaRecorder(stream, recorderOptions(mime));
     } catch (err) {
       return reject(err);
     }
@@ -417,7 +476,7 @@ async function runRecord(index) {
   }
 
   recBadge.classList.remove('on');
-  previewMeta.textContent = 'Camera preview';
+  previewMeta.textContent = videoOk ? 'Camera preview' : 'Audio only \u00b7 no camera';
 
   setPhase('upload');
   clearActions();
@@ -482,6 +541,13 @@ async function finish() {
 $('beginBtn').addEventListener('click', async () => {
   if (!checkReady || !mime) return;
   $('checkOverlay').classList.add('hide');
+  if (videoOk && stream) {
+    const pv = $('preview');
+    pv.srcObject = stream;
+    pv.muted = true;
+    pv.play().catch(() => {});
+  }
+  previewMeta.textContent = videoOk ? 'Camera preview' : 'Audio only \u00b7 no camera';
   footHint.textContent = 'Do not refresh, close this tab, or switch apps while recording.';
   await runQuestion(0);
 });

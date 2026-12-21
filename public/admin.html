@@ -52,7 +52,7 @@
           <table id="sessTable">
             <thead>
               <tr>
-                <th>Student</th><th>ID</th><th>Template</th><th>Answers</th>
+                <th>Student</th><th>ID</th><th>Template</th><th>Kind</th><th>Answers</th>
                 <th>AI</th><th>Human</th><th>Status</th><th>Started</th><th></th>
               </tr>
             </thead>
@@ -71,7 +71,7 @@
         </div>
         <div style="overflow:auto;max-height:52vh">
           <table id="qTable">
-            <thead><tr><th style="width:120px">Type</th><th>Question</th><th style="width:150px">Dimension</th><th></th></tr></thead>
+            <thead><tr><th style="width:100px">Kind</th><th style="width:120px">Type</th><th>Question</th><th style="width:150px">Dimension</th><th></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -81,6 +81,13 @@
         <h3>Add a question</h3>
         <form id="qForm">
           <div class="row" style="align-items:flex-start;flex-wrap:wrap">
+            <div class="field" style="width:190px">
+              <label>Interview kind</label>
+              <select id="qKind">
+                <option value="school">school · 升学面试</option>
+                <option value="job">job · 求职面试</option>
+              </select>
+            </div>
             <div class="field" style="width:170px">
               <label>Type</label>
               <select id="qType">
@@ -123,7 +130,7 @@
       <div class="card">
         <h2>Existing templates</h2>
         <div style="overflow:auto"><table id="tplTable">
-          <thead><tr><th>Name</th><th>Invite code</th><th>Prep</th><th>Answer</th><th>Questions</th><th>Pool</th></tr></thead>
+          <thead><tr><th>Name</th><th>Kind</th><th>Invite code</th><th>Prep</th><th>Answer</th><th>Questions</th><th>Pool</th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
@@ -133,6 +140,12 @@
         <form id="tplForm">
           <div class="row" style="flex-wrap:wrap;align-items:flex-start">
             <div class="grow field"><label>Name</label><input id="tName" required placeholder="e.g. NUS MSc · Week 3 drill"></div>
+            <div class="field" style="width:190px"><label>Interview kind</label>
+              <select id="tKind">
+                <option value="school">school · 升学面试</option>
+                <option value="job">job · 求职面试</option>
+              </select>
+            </div>
             <div class="field" style="width:150px"><label>Invite code</label><input id="tCode" placeholder="auto"></div>
           </div>
           <div class="row" style="flex-wrap:wrap">
@@ -159,7 +172,11 @@
           <h2 style="margin:0">Rubric</h2>
           <span class="tiny muted">Weights must total 1.00</span>
         </div>
-        <p class="small muted" style="margin-top:8px">These anchors are injected verbatim into the scoring prompt. Write them as observable behaviour, not adjectives.</p>
+        <div class="row" style="margin:14px 0 4px;gap:8px">
+          <button class="btn sm kind-tab active" data-rkind="school" type="button">school · 升学面试</button>
+          <button class="btn sm ghost kind-tab" data-rkind="job" type="button">job · 求职面试</button>
+        </div>
+        <p class="small muted" style="margin-top:8px">These anchors are injected verbatim into the scoring prompt. Write them as observable behaviour, not adjectives. Each kind keeps its own rubric and weights.</p>
         <div id="rubricEditor"></div>
         <div class="row" style="margin-top:16px">
           <button class="btn primary" id="saveRubric" type="button">Save rubric</button>

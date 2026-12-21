@@ -113,6 +113,18 @@ CREATE INDEX IF NOT EXISTS idx_answers_session ON answers(session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_template ON sessions(template_id);
 `);
 
+/* Migrations: interview kind (school = admissions, job = hiring) landed after v1. */
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+ensureColumn('questions', 'kind', "TEXT DEFAULT 'school'");
+ensureColumn('rubric', 'kind', "TEXT DEFAULT 'school'");
+ensureColumn('templates', 'kind', "TEXT DEFAULT 'school'");
+
 function uid(n = 12) {
   return crypto.randomBytes(Math.ceil(n * 0.75)).toString('base64url').slice(0, n);
 }
