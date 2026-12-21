@@ -28,8 +28,9 @@ const footHint = $('footHint');
 $('tplName').textContent = S.template.name;
 $('sessId').textContent = 'session ' + S.sessionId;
 $('ruleLine').textContent =
-  `${S.template.questionCount} questions \u00b7 ${S.template.prepSeconds}s preparation \u00b7 ` +
+  `${S.questions.length} questions \u00b7 ${S.template.prepSeconds}s preparation \u00b7 ` +
   `${S.template.answerSeconds}s answer \u00b7 one take each \u00b7 no pause`;
+qmeta.textContent = `Question 1 of ${S.questions.length}`;
 
 let stream = null;
 let mime = '';
