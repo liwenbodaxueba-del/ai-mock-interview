@@ -1,0 +1,73 @@
+{
+  "templates": {
+    "nus_hcma": {
+      "name": "NUS HCMA · 固定四题",
+      "kind": "school",
+      "prep_seconds": 30,
+      "answer_seconds": 100,
+      "sample": 0,
+      "questions": [
+        "Walk me through one specific internship or project listed on your resume. What did you do, and what did you learn from it?",
+        "Why did you choose the NUS HCMA program? Which courses or features of the program interest you most?",
+        "What is your intended career path?",
+        "How do you think AI technologies such as ChatGPT will affect the HR field? Which functions do you think it may replace?"
+      ]
+    },
+    "general_school": {
+      "name": "通用 · 升学面试 / General school",
+      "kind": "school",
+      "prep_seconds": 20,
+      "answer_seconds": 90,
+      "sample": 3,
+      "questions": [
+        "Tell me about yourself in two minutes, focused on what led you to this field.",
+        "Why this programme, and why now?",
+        "Describe a project you are proud of. What was your specific contribution?",
+        "Tell me about a time you disagreed with a teammate. How did you resolve it?",
+        "What do you want to do after graduation, and how does this programme get you there?",
+        "What is one weakness you are actively working on?"
+      ]
+    },
+    "general_job": {
+      "name": "通用 · 求职面试 / General job",
+      "kind": "job",
+      "prep_seconds": 20,
+      "answer_seconds": 90,
+      "sample": 3,
+      "questions": [
+        "请用两分钟介绍你自己，重点讲和你应聘岗位相关的经历。",
+        "你为什么选择我们公司，为什么是这个岗位？",
+        "讲一个你主导并拿到结果的项目：背景、你的动作、可量化的结果。",
+        "说一次你和同事意见不一致的经历，你怎么处理的？",
+        "如果入职后前三个月只能做成一件事，你会选哪件，为什么？",
+        "你觉得自己目前最需要补的能力是什么？"
+      ]
+    }
+  },
+  "school": [
+    {
+      "school": "新加坡国立大学",
+      "degrees": [
+        {
+          "degree": "硕士研究生",
+          "programmes": [
+            {
+              "name": "人力资本管理与分析理学（Master of Science in Human Capital Management and Analytics）",
+              "template": "nus_hcma"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "industries": [
+    {
+      "industry": "互联网",
+      "companies": [{ "name": "字节跳动", "template": null }]
+    },
+    {
+      "industry": "金融",
+      "companies": [{ "name": "通用", "template": null }]
+    }
+  ]
+}

@@ -17,6 +17,19 @@ It does four things and nothing else:
 
 No build step. No npm dependencies. Node 22.5+ only.
 
+### Two builds, one product
+
+| Build | Records | Host it on | Use when |
+|---|---|---|---|
+| **This one** (`server.js`) | video (webm / mp4) | your own machine or VPS with HTTPS | you need to see delivery: posture, eye contact, camera presence |
+| **`streamlit-app/`** | audio only (WAV) | Streamlit Community Cloud — free, HTTPS included | you want a public link today and content/structure/timing is what you coach |
+
+The Streamlit build trades the camera for free hosting: Streamlit ships no video recorder, and third-party
+WebRTC components cannot open the camera inside Community Cloud's iframe. It has the same catalogue,
+rubrics, immediate scoring, human override and export, plus a caveat — Community Cloud's disk is
+ephemeral, so records reset on restart (the console has a CSV + audio zip export for that reason).
+See `streamlit-app/README.md`.
+
 Two interview kinds ship in the box, sharing one engine but **not** one yardstick:
 
 | Kind | For | Question bank | Rubric emphasis |
@@ -345,6 +358,7 @@ src/seed.js          Default rubrics, question banks, templates, the NUS HCMA ca
 src/scoring.js       ASR call, delivery metrics, LLM grading prompt
 public/              Student entry, interview room, report, teacher console
 test/                End-to-end checks + test-data cleanup
+streamlit-app/       Voice-only Streamlit build for free public hosting
 data/                Runtime state (gitignored)
 ```
 

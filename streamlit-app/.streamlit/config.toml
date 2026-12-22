@@ -1,0 +1,10 @@
+[theme]
+base = "dark"
+primaryColor = "#6d8bff"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true
+maxUploadSize = 300
