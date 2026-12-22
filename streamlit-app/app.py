@@ -71,6 +71,46 @@ def countdown(seconds: int, caption: str, key: str):
     )
 
 
+def self_view(pos: int, height: int = 210):
+    """Live camera preview only: no recorder, no upload, no file. Tracks die with the iframe."""
+    st_html(
+        f"""
+        <div style="position:relative;border:1px solid #2b3242;border-radius:14px;overflow:hidden;
+                    background:#0b0e14;height:{height}px">
+          <video id="cam-{pos}" autoplay playsinline muted
+                 style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block"></video>
+          <div id="say-{pos}"
+               style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+                      text-align:center;padding:10px;font:500 12px/1.5 -apple-system,Segoe UI,sans-serif;
+                      color:#93a0b5">
+            正在打开摄像头…
+          </div>
+        </div>
+        <script>
+          var v = document.getElementById("cam-{pos}");
+          var say = document.getElementById("say-{pos}");
+          function fail(msg) {{ say.innerHTML = msg; say.style.display = "flex"; }}
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {{
+            fail("这个地址拿不到摄像头。<br>需要 HTTPS，或 localhost。");
+          }} else {{
+            navigator.mediaDevices.getUserMedia({{ video: {{ width: 640, height: 480 }}, audio: false }})
+              .then(function (stream) {{
+                v.srcObject = stream;
+                say.style.display = "none";
+              }})
+              .catch(function (e) {{
+                var hint = e && e.name === "NotAllowedError"
+                  ? "摄像头被拒绝：点地址栏左侧的图标允许摄像头，再刷新。"
+                  : "没找到可用摄像头（" + (e && e.name ? e.name : "unknown") + "）。";
+                fail(hint);
+              }});
+          }}
+        </script>
+        """,
+        height=height + 4,
+    )
+
+
 def header():
     left, right = st.columns([3, 1])
     with left:
@@ -188,40 +228,54 @@ def page_room():
 
     st.progress((len(done)) / len(questions), text=f"进度 {len(done)} / {len(questions)} 题")
     q = questions[pos]
-    st.markdown(
-        f"<div class='qcard'><div class='meta'>第 {pos+1} / {len(questions)} 题 · 限时 {limit} 秒</div>"
-        f"<p class='qtext'>{q}</p></div>",
-        unsafe_allow_html=True,
-    )
 
-    countdown(prep, "准备时间，倒计时结束就开始说也可以提前：", key=f"prep{pos}")
-    st.caption("规则：一次成型，没有重录；超时会标注，但不会作废。别切走页面。")
+    left, right = st.columns([2.6, 1], gap="large")
 
-    audio = st.audio_input("开始回答", key=f"rec_{sid}_{pos}")
-    st.caption("点了 Record 一直停在 00:00？是浏览器没给麦克风权限——点地址栏左侧的图标允许麦克风后刷新。"
-               "手机必须走 HTTPS（Streamlit Cloud 自带），本地用 localhost 也行。")
-    if audio is not None:
-        blob = audio.getvalue()
-        info = core.analyse_wav(blob)
-        over = info["duration"] > limit + 2
-        m1, m2, m3 = st.columns(3)
-        m1.metric("时长", f"{info['duration']:.0f} s")
-        m2.metric("静音占比", f"{info['silence']*100:.0f}%")
-        m3.metric("状态", "超时" if over else "正常")
-        st.audio(blob, format="audio/wav")
-        if st.button("提交本题", type="primary"):
-            with st.spinner("保存并评分…"):
-                result = core.score_answer(sess["track"], q, blob, limit)
-                core.save_answer(
-                    c, sid=sid, position=pos, question=q, wav_bytes=blob,
-                    analysis=result["analysis"], transcript=result["transcript"],
-                    scores=result["scores"], total=result["total"], percent=result["percent"],
-                    reasons=result["reasons"], note=result["note"],
-                )
-                if len(done) + 1 >= len(questions):
-                    core.finish_session(c, sid)
-                    st.session_state.stage = "report"
-            st.rerun()
+    with left:
+        st.markdown(
+            f"<div class='qcard'><div class='meta'>第 {pos+1} / {len(questions)} 题 · 限时 {limit} 秒</div>"
+            f"<p class='qtext'>{q}</p></div>",
+            unsafe_allow_html=True,
+        )
+
+        countdown(prep, "准备时间，倒计时结束就开始说也可以提前：", key=f"prep{pos}")
+        st.caption("规则：一次成型，没有重录；超时会标注，但不会作废。别切走页面。")
+
+        audio = st.audio_input("开始回答", key=f"rec_{sid}_{pos}")
+        st.caption("点了 Record 一直停在 00:00？是浏览器没给麦克风权限——点地址栏左侧的图标允许麦克风后刷新。"
+                   "手机必须走 HTTPS（Streamlit Cloud 自带），本地用 localhost 也行。")
+        if audio is not None:
+            blob = audio.getvalue()
+            info = core.analyse_wav(blob)
+            over = info["duration"] > limit + 2
+            m1, m2, m3 = st.columns(3)
+            m1.metric("时长", f"{info['duration']:.0f} s")
+            m2.metric("静音占比", f"{info['silence']*100:.0f}%")
+            m3.metric("状态", "超时" if over else "正常")
+            st.audio(blob, format="audio/wav")
+            if st.button("提交本题", type="primary"):
+                with st.spinner("保存并评分…"):
+                    result = core.score_answer(sess["track"], q, blob, limit)
+                    core.save_answer(
+                        c, sid=sid, position=pos, question=q, wav_bytes=blob,
+                        analysis=result["analysis"], transcript=result["transcript"],
+                        scores=result["scores"], total=result["total"], percent=result["percent"],
+                        reasons=result["reasons"], note=result["note"],
+                    )
+                    if len(done) + 1 >= len(questions):
+                        core.finish_session(c, sid)
+                        st.session_state.stage = "report"
+                st.rerun()
+
+    with right:
+        st.markdown("**摄像头自视**")
+        watching = st.toggle("打开摄像头", value=True, key="selfview_on",
+                             help="只看自己练镜头感用，不录制、不上传")
+        if watching:
+            self_view(pos)
+            st.caption("画面只在你自己的浏览器里，不录制、不保存、不上传。")
+        else:
+            st.caption("关掉也能正常录音，只是看不到自己。")
 
     if answers:
         with st.expander("已完成的题", expanded=False):
