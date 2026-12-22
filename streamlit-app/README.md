@@ -1,5 +1,7 @@
 # AI Mock Interview · Streamlit 语音版
 
+**线上地址：<https://hcma-mock-interview.streamlit.app>**（Streamlit Community Cloud，免费、自带 HTTPS，手机可直接开）
+
 同一套模拟面试逻辑的 Python / Streamlit 版本，为**免费公网托管**而做。
 
 和仓库根目录那个 Node 版的区别只有一处，但很关键：
